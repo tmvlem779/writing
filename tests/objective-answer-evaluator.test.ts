@@ -44,3 +44,22 @@ test("P1·P3: 자료에 없는 답은 서버가 정답으로 덮어쓰지 않는
   assert.equal(hasObjectiveAnswerEvidence("dialogue:structure:2", "어제와 지금"), false);
 });
 
+test("P1·P3: 안내문의 조건과 제한을 정확히 설명한 답은 표현이 달라도 인정한다", () => {
+  assert.equal(
+    hasObjectiveAnswerEvidence("notice:structure:2", "축제 리허설 중이면 강당 출입이 제한된다."),
+    true
+  );
+});
+
+test("P1·P3: 기사 독자와 안전 근거의 정확한 답은 모델 판정보다 우선한다", () => {
+  assert.equal(hasObjectiveAnswerEvidence("article:effect:0", "이 기사를 읽는 사람은 학생이다."), true);
+  assert.equal(hasObjectiveAnswerEvidence("article:effect:1", "횡단보도 앞 조명이 어둡다."), true);
+});
+
+test("P1·P3: 고쳐 쓴 문장에서 주체·대상·행동을 설명하면 마지막 질문을 통과한다", () => {
+  assert.equal(
+    hasObjectiveAnswerEvidence("article:rewrite:2", "학교가 안전 시설을 보강한 점이 분명해졌다."),
+    true
+  );
+});
+

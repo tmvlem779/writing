@@ -362,9 +362,60 @@ test("P1: 세 번째 핵심 질문에서 세 차례 지원을 마치면 답을 �
   );
 
   assert.equal(result.questionResolution, "reveal_and_advance");
-  assert.equal(result.activityComplete, true);
+  assert.equal(result.activityComplete, false);
   assert.equal(result.question, "");
   assert.equal(result.masteryEvidence.length, 0);
+  assert.notEqual(result.nextAction, "complete");
+});
+
+test("P1·P2: 완전한 문장이 아닌 짧은 어절은 문장 만들기 성취로 인정하지 않는다", () => {
+  const result = applyTutorResponsePolicy(
+    request({
+      activity: "create",
+      message: "[현재 과제] 홑문장 만들기\n[활동 완료 기준] 주어와 서술어가 있는 문장을 만들었다.\n[학생이 만든 문장]\n나 공부"
+    }),
+    response({
+      answerStatus: "met",
+      questionResolution: "complete",
+      activityComplete: true,
+      masteryEvidence: ["기본 문장을 만듦"]
+    })
+  );
+
+  assert.equal(result.answerStatus, "incorrect");
+  assert.equal(result.questionResolution, "continue");
+  assert.equal(result.activityComplete, false);
+  assert.equal(result.masteryEvidence.length, 0);
+  assert.match(result.studentMessage, /완전한 문장/);
+});
+
+test("P1·P2: 주어와 서술어가 드러나는 짧은 문장은 정상적으로 다음 단계로 간다", () => {
+  const result = applyTutorResponsePolicy(
+    request({
+      activity: "create",
+      message: "[현재 과제] 홑문장 만들기\n[활동 완료 기준] 주어와 서술어가 있는 문장을 만들었다.\n[학생이 만든 문장]\n비가 온다."
+    }),
+    response({ answerStatus: "met", activityComplete: true, masteryEvidence: ["기본 문장을 만듦"] })
+  );
+
+  assert.equal(result.activityComplete, true);
+  assert.equal(result.questionResolution, "complete");
+});
+
+test("P1: 모델이 공개 답을 비우더라도 피드백 문장을 정답으로 저장하지 않는다", () => {
+  const result = applyTutorResponsePolicy(
+    request({ questionAttemptCount: 2 }),
+    response({
+      answerStatus: "incorrect",
+      resolvedQuestionAnswer: "",
+      studentMessage: "조금 더 살펴보세요.",
+      question: "다음 질문입니다."
+    })
+  );
+
+  assert.equal(result.questionResolution, "reveal_and_advance");
+  assert.equal(result.resolvedQuestionAnswer, "");
+  assert.doesNotMatch(result.resolvedQuestionAnswer, /살펴보세요/);
 });
 
 test("P1·P2: 문장 만들기는 네 번째 핵심 질문을 해결한 뒤에만 완료한다", () => {
@@ -459,4 +510,10 @@ test("DATA: 객관적 근거 확인과 명확한 질문 규칙은 프롬프트 v
   const migration = readFileSync(new URL("../supabase/migrations/202610150001_add_objective_evidence_prompt.sql", import.meta.url), "utf8");
   assert.match(migration, /writing-tutor-v26/);
   assert.match(migration, /objective-evidence-clear-questions-and-durable-learning-state/);
+});
+
+test("DATA: 운영 객관식 판정과 숙달 완료 보호 규칙은 프롬프트 v27로 추적한다", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/202610160001_add_runtime_mastery_guard_prompt.sql", import.meta.url), "utf8");
+  assert.match(migration, /writing-tutor-v27/);
+  assert.match(migration, /runtime-objective-evidence-and-mastery-guards/);
 });

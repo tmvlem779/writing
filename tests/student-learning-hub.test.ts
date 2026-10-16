@@ -375,6 +375,11 @@ test("P1·P3·DATA: 실생활 자료는 세 단계를 순서대로 열고 핵심
   assert.match(dailyPracticeStateApi, /\.eq\("user_id", auth\.user\.id\)/);
   assert.match(dailyPracticeStateApi, /revision_reason/);
   assert.match(dailyPracticeStateApi, /stateSchema/);
+  assert.match(realLifeChapter, /assistedModes/);
+  assert.match(dailyPracticeStateApi, /assistedModes/);
+  assert.match(realLifeChapter, /정답을 확인해 이 단계는 마쳤지만 학습 완료로 기록하지 않았어요/);
+  assert.match(styles, /\.practice-mode\.assisted/);
+  assert.doesNotMatch(realLifeChapter, /objectiveQuestionKey:[\s\S]{0,100}: ""/);
 });
 
 test("P3·P4·P5: 이전 원문 유지형 고쳐 쓰기 진행은 새 오류 문장 활동으로 초기화한다", () => {

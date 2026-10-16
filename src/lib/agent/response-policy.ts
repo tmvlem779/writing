@@ -150,31 +150,59 @@ function boundedQuestionProgress(message: string) {
   return { completed: Number(progress[1]), total: Number(progress[2]) };
 }
 
+function submittedStudentText(message: string) {
+  const markers = ["[학생이 만든 문장]", "[학생 답]"];
+  for (const marker of markers) {
+    const index = message.lastIndexOf(marker);
+    if (index >= 0) return message.slice(index + marker.length).trim();
+  }
+  return "";
+}
+
+function isCompleteKoreanSentence(value: string) {
+  const compact = value.replace(/\s+/g, "").replace(/[.!?]+$/g, "");
+  if (compact.length < 4) return false;
+  return /(?:다|요|니다|니까|자|라|렴|구나|네)$/.test(compact);
+}
+
 export function applyTutorResponsePolicy(request: TurnRequest, response: AgentResponse): AgentResponse {
+  const invalidCreatedSentence = request.activity === "create"
+    && request.supportMode === "submit"
+    && !isCompleteKoreanSentence(submittedStudentText(request.message));
+  const evaluatedResponse = invalidCreatedSentence
+    ? {
+        ...response,
+        answerStatus: "incorrect" as const,
+        questionResolution: "continue" as const,
+        activityComplete: false,
+        masteryEvidence: [],
+        studentMessage: "주어와 서술어가 드러나는 완전한 문장으로 써야 다음 단계로 갈 수 있어요."
+      }
+    : response;
   const completionEnabled = request.message.includes("[활동 완료 기준]");
   const boundedProgress = boundedQuestionProgress(request.message);
   const acceptedBoundedAnswer = boundedProgress
-    && response.answerStatus === "met";
+    && evaluatedResponse.answerStatus === "met";
   const boundedQuestionsComplete = !boundedProgress
     || (acceptedBoundedAnswer && boundedProgress.completed + 1 >= boundedProgress.total);
   const completionEvidence = boundedProgress
     ? acceptedBoundedAnswer
-    : response.answerStatus === "met" || response.activityComplete || response.masteryEvidence.length > 0;
+    : evaluatedResponse.answerStatus === "met" || evaluatedResponse.activityComplete || evaluatedResponse.masteryEvidence.length > 0;
   const activityComplete = completionEnabled
     && request.supportMode === "submit"
     && requiredSequenceComplete(request)
     && boundedQuestionsComplete
     && Boolean(completionEvidence);
   if (activityComplete) {
-    const masteryEvidence = response.masteryEvidence.length > 0
-      ? response.masteryEvidence
-      : [response.observations[0] ?? "처음 답과 후속 설명을 합친 누적 답변이 활동 완료 기준을 충족함"];
+    const masteryEvidence = evaluatedResponse.masteryEvidence.length > 0
+      ? evaluatedResponse.masteryEvidence
+      : [evaluatedResponse.observations[0] ?? "처음 답과 후속 설명을 합친 누적 답변이 활동 완료 기준을 충족함"];
     return {
-      ...response,
+      ...evaluatedResponse,
       answerStatus: "met",
       questionResolution: "complete",
       resolvedQuestionAnswer: "",
-      studentMessage: response.studentMessage.slice(0, 180),
+      studentMessage: evaluatedResponse.studentMessage.slice(0, 180),
       question: "",
       nextAction: "complete",
       activityComplete: true,
@@ -186,16 +214,16 @@ export function applyTutorResponsePolicy(request: TurnRequest, response: AgentRe
   const shouldRevealAfterAnswers = request.supportMode === "submit"
     && request.questionAttemptCount >= 2
     && (
-      response.answerStatus === "incorrect"
-      || response.answerStatus === "not_answered"
-      || Boolean(boundedProgress && response.answerStatus === "partial")
+      evaluatedResponse.answerStatus === "incorrect"
+      || evaluatedResponse.answerStatus === "not_answered"
+      || Boolean(boundedProgress && evaluatedResponse.answerStatus === "partial")
     );
   if (shouldRevealAfterHints || shouldRevealAfterAnswers) {
-    const resolvedQuestionAnswer = response.resolvedQuestionAnswer.trim() || response.studentMessage.trim();
+    const resolvedQuestionAnswer = evaluatedResponse.resolvedQuestionAnswer.trim();
     const completesBoundedActivity = Boolean(boundedProgress && boundedProgress.completed + 1 >= boundedProgress.total);
-    const nextQuestion = completesBoundedActivity ? "" : nextLearningQuestion(request, response.question);
+    const nextQuestion = completesBoundedActivity ? "" : nextLearningQuestion(request, evaluatedResponse.question);
     return {
-      ...response,
+      ...evaluatedResponse,
       mode: "model",
       studentMessage: completesBoundedActivity
         ? "이 질문은 정답을 확인하고 이번 활동을 마칠게요."
@@ -205,34 +233,34 @@ export function applyTutorResponsePolicy(request: TurnRequest, response: AgentRe
       question: nextQuestion && needsSimplifying(nextQuestion)
         ? conciseQuestions[request.activity][Math.min(request.attemptCount, 2)]
         : nextQuestion,
-      nextAction: completesBoundedActivity ? "complete" : response.nextAction,
-      activityComplete: completesBoundedActivity,
+      nextAction: completesBoundedActivity ? "explain" : evaluatedResponse.nextAction,
+      activityComplete: false,
       masteryEvidence: []
     };
   }
 
   const answeredCurrentQuestion = request.supportMode === "submit"
     && (
-      response.answerStatus === "met"
-      || (!boundedProgress && response.answerStatus === "partial")
+      evaluatedResponse.answerStatus === "met"
+      || (!boundedProgress && evaluatedResponse.answerStatus === "partial")
     );
   const mustContinueCurrentQuestion = request.supportMode === "hint"
-    || response.answerStatus === "incorrect"
-    || response.answerStatus === "not_answered"
-    || Boolean(boundedProgress && response.answerStatus === "partial");
+    || evaluatedResponse.answerStatus === "incorrect"
+    || evaluatedResponse.answerStatus === "not_answered"
+    || Boolean(boundedProgress && evaluatedResponse.answerStatus === "partial");
   const questionResolution = answeredCurrentQuestion
     ? "advance"
     : mustContinueCurrentQuestion
     ? "continue"
-    : response.questionResolution === "complete"
+    : evaluatedResponse.questionResolution === "complete"
     ? "advance"
-    : response.questionResolution;
-  const forcedAdvance = answeredCurrentQuestion && response.questionResolution !== "advance";
+    : evaluatedResponse.questionResolution;
+  const forcedAdvance = answeredCurrentQuestion && evaluatedResponse.questionResolution !== "advance";
   const proposedQuestion = questionResolution === "continue" && request.currentQuestion.trim()
-    ? boundedProgress && response.question.trim() ? response.question : request.currentQuestion
+    ? boundedProgress && evaluatedResponse.question.trim() ? evaluatedResponse.question : request.currentQuestion
     : questionResolution === "advance"
-    ? nextLearningQuestion(request, forcedAdvance ? "" : response.question)
-    : response.question;
+    ? nextLearningQuestion(request, forcedAdvance ? "" : evaluatedResponse.question)
+    : evaluatedResponse.question;
   const question = questionResolution === "continue" && request.currentQuestion.trim() && !boundedProgress
     ? request.currentQuestion
     : needsSimplifying(proposedQuestion)
@@ -241,17 +269,17 @@ export function applyTutorResponsePolicy(request: TurnRequest, response: AgentRe
   const advancedAfterPartialAnswer = forcedAdvance;
 
   return {
-    ...response,
+    ...evaluatedResponse,
     answerStatus: boundedProgress
-      ? response.answerStatus
-      : response.answerStatus === "met" ? "partial" : response.answerStatus,
+      ? evaluatedResponse.answerStatus
+      : evaluatedResponse.answerStatus === "met" ? "partial" : evaluatedResponse.answerStatus,
     questionResolution,
     resolvedQuestionAnswer: "",
     studentMessage: advancedAfterPartialAnswer
       ? "답에서 핵심 내용을 확인했어요. 다음 학습 질문으로 넘어갈게요."
-      : response.studentMessage.slice(0, 220),
+      : evaluatedResponse.studentMessage.slice(0, 220),
     question,
     activityComplete: false,
-    masteryEvidence: completionEnabled ? [] : response.masteryEvidence
+    masteryEvidence: completionEnabled ? [] : evaluatedResponse.masteryEvidence
   };
 }

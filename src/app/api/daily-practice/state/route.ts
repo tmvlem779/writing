@@ -12,6 +12,7 @@ const messageSchema = z.object({
 const stateSchema = z.object({
   mode: z.enum(["structure", "effect", "rewrite"]),
   completedModes: z.array(z.enum(["structure", "effect", "rewrite"])).max(3),
+  assistedModes: z.array(z.enum(["structure", "effect", "rewrite"])).max(3).default([]),
   learningQuestionCount: z.number().int().min(0).max(3),
   draft: z.string().max(2500),
   response: agentResponseSchema.nullable(),

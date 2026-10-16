@@ -23,6 +23,7 @@ type SupportMode = "submit" | "hint";
 type SavedRealLifeProgress = {
   mode: RealLifePracticeMode;
   completedModes: RealLifePracticeMode[];
+  assistedModes: RealLifePracticeMode[];
   learningQuestionCount: number;
   draft: string;
   response: AgentResponse | null;
@@ -121,6 +122,7 @@ export function RealLifeChapter({
   const [materialIndex, setMaterialIndex] = useState(0);
   const [mode, setMode] = useState<RealLifePracticeMode>("structure");
   const [completedModes, setCompletedModes] = useState<RealLifePracticeMode[]>([]);
+  const [assistedModes, setAssistedModes] = useState<RealLifePracticeMode[]>([]);
   const [learningQuestionCount, setLearningQuestionCount] = useState(0);
   const [progressHydrated, setProgressHydrated] = useState(!dailyMode || !practiceDate);
   const [draft, setDraft] = useState("");
@@ -189,6 +191,7 @@ export function RealLifeChapter({
           && obsoleteRewriteQuestions.includes(saved.response?.question ?? "");
         setMode(saved.mode);
         setCompletedModes([...new Set(saved.completedModes)]);
+        setAssistedModes([...new Set(saved.assistedModes ?? [])]);
         setLearningQuestionCount(restartRewrite ? 0 : saved.learningQuestionCount);
         setDraft(restartRewrite ? "" : saved.draft);
         setResponse(restartRewrite ? null : saved.response);
@@ -324,9 +327,9 @@ export function RealLifeChapter({
           currentQuestion,
           questionAttemptCount,
           questionHintCount,
-          objectiveQuestionKey: sequentialDailyPractice
-            ? `${material.id}:${mode}:${Math.min(learningQuestionCount, 2)}`
-            : "",
+          ...(sequentialDailyPractice
+            ? { objectiveQuestionKey: `${material.id}:${mode}:${Math.min(learningQuestionCount, 2)}` }
+            : {}),
           history: history.slice(-6)
         })
       });
@@ -369,10 +372,17 @@ export function RealLifeChapter({
         && nextLearningQuestionCount < coreQuestionPlan.length
         ? { ...rawNext, question: coreQuestionPlan[nextLearningQuestionCount] }
         : rawNext;
-      const modeComplete = sequentialDailyPractice && next.activityComplete && nextLearningQuestionCount >= 3;
-      const nextCompletedModes = modeComplete
+      const modeFinished = sequentialDailyPractice
+        && nextLearningQuestionCount >= 3
+        && (next.activityComplete || next.questionResolution === "reveal_and_advance");
+      const nextCompletedModes = modeFinished
         ? [...new Set([...completedModes, mode])]
         : completedModes;
+      const nextAssistedModes = modeFinished && !next.activityComplete
+        ? [...new Set([...assistedModes, mode])]
+        : next.activityComplete
+          ? assistedModes.filter((item) => item !== mode)
+          : assistedModes;
       const nextAttemptCount = Math.min(20, attemptCount + 1);
       const nextHistory = [
         ...history,
@@ -397,6 +407,7 @@ export function RealLifeChapter({
       setQuestionHintCount(nextQuestionHintCount);
       setLearningQuestionCount(nextLearningQuestionCount);
       setCompletedModes(nextCompletedModes);
+      setAssistedModes(nextAssistedModes);
       if (selectionTurn) setLiteratureSelectionSubmitted(true);
       setAttemptedMaterials((current) => new Set(current).add(material.id));
       setHistory(nextHistory);
@@ -434,6 +445,7 @@ export function RealLifeChapter({
         await persistProgress(id, {
           mode,
           completedModes: nextCompletedModes,
+          assistedModes: nextAssistedModes,
           learningQuestionCount: nextLearningQuestionCount,
           draft: clearDraft ? "" : draft,
           response: next,
@@ -445,7 +457,10 @@ export function RealLifeChapter({
         });
       }
       const allModesComplete = realLifeModeOrder.every((item) => nextCompletedModes.includes(item));
-      const dailySequenceComplete = sequentialDailyPractice && allModesComplete && next.activityComplete;
+      const dailySequenceComplete = sequentialDailyPractice
+        && allModesComplete
+        && nextAssistedModes.length === 0
+        && next.activityComplete;
       const regularActivityComplete = !sequentialDailyPractice && supportMode === "submit" && next.activityComplete;
       if (!selectionTurn && (dailySequenceComplete || regularActivityComplete || literatureSequenceComplete)) {
         await onDailyComplete?.(id);
@@ -473,6 +488,7 @@ export function RealLifeChapter({
       await persistProgress(id, {
         mode,
         completedModes,
+        assistedModes,
         learningQuestionCount,
         draft,
         response,
@@ -491,6 +507,7 @@ export function RealLifeChapter({
     setMaterialIndex(index);
     setMode("structure");
     setCompletedModes([]);
+    setAssistedModes([]);
     setLearningQuestionCount(0);
     setDraft("");
     setResponse(null);
@@ -584,6 +601,7 @@ export function RealLifeChapter({
       void persistProgress(sessionId, {
         mode: nextMode,
         completedModes,
+        assistedModes,
         learningQuestionCount: 0,
         draft: "",
         response: null,
@@ -841,17 +859,18 @@ export function RealLifeChapter({
               {realLifePracticeModes.map((item) => {
                 const unlocked = isModeUnlocked(item.id);
                 const complete = completedModes.includes(item.id);
+                const assisted = assistedModes.includes(item.id);
                 return (
                   <button
-                    aria-label={`${item.label} ${complete ? "완료" : unlocked ? "학습 가능" : "앞 활동 완료 후 열림"}`}
+                    aria-label={`${item.label} ${assisted ? "정답 확인 후 마침" : complete ? "완료" : unlocked ? "학습 가능" : "앞 활동 완료 후 열림"}`}
                     aria-pressed={mode === item.id}
-                    className={`practice-mode${mode === item.id ? " active" : ""}${complete ? " complete" : ""}${!unlocked ? " locked" : ""}`}
+                    className={`practice-mode${mode === item.id ? " active" : ""}${complete ? " complete" : ""}${assisted ? " assisted" : ""}${!unlocked ? " locked" : ""}`}
                     disabled={!progressHydrated || !unlocked}
                     key={item.id}
                     onClick={() => changeMode(item.id)}
                     type="button"
                   >
-                    <strong>{item.label}{complete ? " ✓" : !unlocked ? " · 잠김" : ""}</strong>
+                    <strong>{item.label}{assisted ? " · 답 확인" : complete ? " ✓" : !unlocked ? " · 잠김" : ""}</strong>
                     <small>{unlocked ? item.description : "앞 활동을 마치면 열려요."}</small>
                   </button>
                 );
@@ -867,7 +886,7 @@ export function RealLifeChapter({
               <AiCoach response={response} />
             )}
 
-            {sequentialDailyPractice && !response?.activityComplete && (
+            {sequentialDailyPractice && !completedModes.includes(mode) && !response?.activityComplete && (
               <p className="real-life-question-progress">핵심 질문 <strong>{Math.min(learningQuestionCount + 1, 3)}</strong>/3 · 보조 질문은 횟수에 포함하지 않아요.</p>
             )}
 
@@ -880,7 +899,18 @@ export function RealLifeChapter({
               </div>
             )}
 
-            {!response?.activityComplete && (
+            {sequentialDailyPractice && assistedModes.includes(mode) && (
+              <div className="real-life-mode-complete assisted">
+                <span>정답을 확인해 이 단계는 마쳤지만 학습 완료로 기록하지 않았어요.</span>
+                {mode !== "rewrite" && (
+                  <button className="primary-button" onClick={() => changeMode(realLifeModeOrder[realLifeModeOrder.indexOf(mode) + 1])} type="button">
+                    다음: {realLifePracticeModes[realLifeModeOrder.indexOf(mode) + 1]?.label}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {!response?.activityComplete && !completedModes.includes(mode) && (
               <>
                 <label className="draft-label" htmlFor="real-life-draft">내 생각과 고쳐 쓴 문장</label>
                 <textarea

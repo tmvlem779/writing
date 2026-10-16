@@ -3194,6 +3194,7 @@ body {
 .coach-question span, .task-card > span, .real-life-task span { color: #c64060; }
 .practice-mode.active { border-color: var(--palette-navy); background: var(--palette-navy); }
 .practice-mode.complete:not(.active) { border-color: #9bb0d1; background: #eef4fb; color: var(--palette-navy); }
+.practice-mode.assisted:not(.active) { border-color: #ef9aad; background: #fff1f4; color: var(--palette-navy); }
 .practice-mode.locked,
 .practice-mode:disabled { border-color: #e1e5ec; background: #f4f6f8; color: #8b93a3; cursor: not-allowed; }
 .practice-mode.locked small,
@@ -3201,6 +3202,7 @@ body {
 .real-life-question-progress { margin: 14px 0 0; color: #5d6b83; font-size: 13px; }
 .real-life-question-progress strong { color: var(--palette-navy); font-size: 16px; }
 .real-life-mode-complete { margin-top: 14px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid #cbd9ee; border-radius: 12px; background: #eef4fb; color: var(--palette-navy); font-weight: 800; }
+.real-life-mode-complete.assisted { border-color: #ef9aad; background: #fff1f4; }
 .check-option.selected { border-color: var(--motion-clay); background: var(--palette-pink-soft); }
 
 /* 스스로 유형학습과 오답노트 */

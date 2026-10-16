@@ -21,7 +21,7 @@ export const turnRequestSchema = z.object({
   currentQuestion: z.string().max(500).default(""),
   questionAttemptCount: z.number().int().min(0).max(20).default(0),
   questionHintCount: z.number().int().min(0).max(20).default(0),
-  objectiveQuestionKey: z.string().regex(/^[a-z0-9-]+:(structure|effect|rewrite):[0-2]$/).max(120).default(""),
+  objectiveQuestionKey: z.string().regex(/^[a-z0-9-]+:(structure|effect|rewrite):[0-2]$/).max(120).optional(),
   history: z
     .array(
       z.object({
@@ -54,7 +54,7 @@ export const agentResponseSchema = z.object({
 
 export type Activity = z.infer<typeof activitySchema>;
 type ParsedTurnRequest = z.infer<typeof turnRequestSchema>;
-export type TurnRequest = Omit<ParsedTurnRequest, "objectiveQuestionKey"> & { objectiveQuestionKey?: string };
+export type TurnRequest = ParsedTurnRequest;
 export type AgentResponse = z.infer<typeof agentResponseSchema>;
 
 export const agentResponseJsonSchema = {
