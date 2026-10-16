@@ -1,0 +1,13 @@
+.git/
+.next/
+node_modules/
+.pnpm-store/
+out/
+coverage/
+references/textbook/
+supabase/.temp/
+.env
+.env.local
+.env.*.local
+*.log
+*.tsbuildinfo
