@@ -1,8 +1,8 @@
 import type { RealLifeMaterialKind } from "@/lib/curriculum/real-life-materials";
-import { errorCorrectionItems, type ErrorCorrectionItemId } from "../curriculum/error-correction.ts";
+import { errorCorrectionItems, sentenceRevisionItems, type ErrorCorrectionItemId } from "../curriculum/error-correction.ts";
 import type { SituationSceneId } from "@/lib/curriculum/situation-writing";
 
-export type DailyPracticeType = "literature" | "authentic" | "sentence-making" | "concept-learning" | "error-correction";
+export type DailyPracticeType = "authentic" | "sentence-making" | "concept-learning" | "error-correction" | "sentence-revision";
 export type DailyPracticeMaterialId = RealLifeMaterialKind | SituationSceneId | ErrorCorrectionItemId | string;
 
 export type DailyPracticePlan = {
@@ -12,7 +12,7 @@ export type DailyPracticePlan = {
   materialId: DailyPracticeMaterialId;
   title: string;
   description: string;
-  icon: "book" | "news" | "pencil" | "concept" | "error";
+  icon: "news" | "pencil" | "concept" | "error" | "revision";
 };
 
 export type DailyRoadmapDay = DailyPracticePlan & {
@@ -22,13 +22,6 @@ export type DailyRoadmapDay = DailyPracticePlan & {
 };
 
 const DAILY_EPOCH = "2026-10-01";
-
-const literatureItems = [
-  { id: "literature", title: "〈진달래꽃〉 문법 요소 탐구", description: "시의 구절을 고르고 문법 형태와 표현 효과를 살펴봐요." },
-  { id: "literature-dongbaek", title: "〈동백꽃〉 문장 구조 탐구", description: "소설 문장에 직접 표시하며 구조의 단서를 찾아요." },
-  { id: "literature-sanyuhwa", title: "〈산유화〉 문법 요소 탐구", description: "반복과 생략, 종결 표현이 만드는 효과를 살펴봐요." },
-  { id: "literature-unsu", title: "〈운수 좋은 날〉 문장 구조 탐구", description: "서술과 대화 문장에 직접 표시하며 구조를 판단해요." }
-] satisfies Array<{ id: RealLifeMaterialKind; title: string; description: string }>;
 
 const authenticItems = [
   { id: "article", title: "기사 문장 살펴보기", description: "기사의 문장 구조와 정보 전달 효과를 분석해요." },
@@ -56,7 +49,7 @@ const conceptItems = [
   { id: "quotation-context", title: "인용 표현을 맥락에 맞게 바꾸기", description: "말한 사람과 시점에 맞게 인칭과 시간 표현을 바꿔요." }
 ] as const;
 
-const practiceTypes = ["literature", "authentic", "sentence-making", "concept-learning", "error-correction"] as const;
+const practiceTypes = ["sentence-revision", "authentic", "sentence-making", "concept-learning", "error-correction"] as const;
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -107,10 +100,6 @@ export function getDailyPracticePlan(date: string): DailyPracticePlan {
   const typeIndex = positiveModulo(dayIndex, practiceTypes.length);
   const type = shuffledPracticeTypes(blockIndex)[typeIndex];
 
-  if (type === "literature") {
-    const item = literatureItems[positiveModulo(blockIndex, literatureItems.length)];
-    return { date, type: "literature", typeLabel: "문학 작품", materialId: item.id, title: item.title, description: item.description, icon: "book" };
-  }
   if (type === "authentic") {
     const item = authenticItems[positiveModulo(blockIndex, authenticItems.length)];
     return { date, type: "authentic", typeLabel: "실생활 자료", materialId: item.id, title: item.title, description: item.description, icon: "news" };
@@ -131,9 +120,25 @@ export function getDailyPracticePlan(date: string): DailyPracticePlan {
       icon: "error"
     };
   }
+  if (type === "sentence-revision") {
+    const item = sentenceRevisionItems[positiveModulo(blockIndex, sentenceRevisionItems.length)];
+    return {
+      date,
+      type: "sentence-revision",
+      typeLabel: "문장 다듬기",
+      materialId: item.id,
+      title: item.title,
+      description: "호응과 접속을 바로잡거나 긴 문장을 나누어 더 정확하고 읽기 쉽게 다듬어요.",
+      icon: "revision"
+    };
+  }
 
   const item = conceptItems[positiveModulo(blockIndex, conceptItems.length)];
   return { date, type: "concept-learning", typeLabel: "개념학습", materialId: item.id, title: item.title, description: item.description, icon: "concept" };
+}
+
+export function isCurrentPracticeCompletion(practiceDate: string, recordedType: unknown) {
+  return typeof recordedType !== "string" || getDailyPracticePlan(practiceDate).type === recordedType;
 }
 
 function formatRoadmapDate(date: string) {

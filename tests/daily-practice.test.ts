@@ -2,23 +2,25 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { grammarDiagnosticQuestions } from "../src/lib/diagnosis/grammar-diagnostic.ts";
+import { sentenceRevisionItems } from "../src/lib/curriculum/error-correction.ts";
 import {
   addCalendarDays,
   buildDailyRoadmap,
   calculateDailyStreak,
   getDailyPracticePlan,
   getRecentSevenDays,
-  getSelectablePracticeDate
+  getSelectablePracticeDate,
+  isCurrentPracticeCompletion
 } from "../src/lib/learning/daily-practice.ts";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("P1·P3·P6: 다섯 유형은 5일마다 모두 나오되 날짜 기반 복불복 순서로 안정적으로 섞인다", () => {
+test("P1·P3·P5·P6: 문학을 제외한 다섯 유형은 5일마다 모두 나오되 날짜 기반 순서로 안정적으로 섞인다", () => {
   const firstDates = ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"];
   const secondDates = ["2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-10"];
   const firstBlock = firstDates.map((date) => getDailyPracticePlan(date).type);
   const secondBlock = secondDates.map((date) => getDailyPracticePlan(date).type);
-  const expectedTypes = ["authentic", "concept-learning", "error-correction", "literature", "sentence-making"];
+  const expectedTypes = ["authentic", "concept-learning", "error-correction", "sentence-making", "sentence-revision"];
   assert.deepEqual([...firstBlock].sort(), expectedTypes);
   assert.deepEqual([...secondBlock].sort(), expectedTypes);
   assert.notDeepEqual(firstBlock, secondBlock);
@@ -29,6 +31,21 @@ test("P1·P3·P6: 다섯 유형은 5일마다 모두 나오되 날짜 기반 복
     .map((plan) => plan.materialId)
     .sort();
   assert.deepEqual(conceptIds, grammarDiagnosticQuestions.map((question) => question.id).sort());
+
+  const monthPlans = Array.from({ length: 30 }, (_, index) => getDailyPracticePlan(addCalendarDays("2026-10-01", index)));
+  assert.ok(monthPlans.every((plan) => String(plan.type) !== "literature"));
+  assert.deepEqual(
+    monthPlans.filter((plan) => plan.type === "sentence-revision").map((plan) => plan.materialId).sort(),
+    sentenceRevisionItems.map((item) => item.id).sort()
+  );
+  assert.deepEqual(
+    [...new Set(sentenceRevisionItems.map((item) => item.focus))].sort(),
+    ["문장 길이 조절", "문장 접속", "주어·서술어 호응"].sort()
+  );
+  const replacement = monthPlans.find((plan) => plan.type === "sentence-revision");
+  assert.ok(replacement);
+  assert.equal(isCurrentPracticeCompletion(replacement.date, "literature"), false);
+  assert.equal(isCurrentPracticeCompletion(replacement.date, "sentence-revision"), true);
 });
 
 test("P2·P4: 30일 로드맵은 지난 14일·오늘·앞으로 15일을 구분한다", () => {
@@ -61,6 +78,7 @@ test("DATA·PRIVACY: 완료 API는 로그인 사용자와 소유 세션을 확�
   assert.match(route, /status: "completed"/);
   assert.match(route, /ended_at: completedAt/);
   assert.match(route, /practiceDate < today/);
+  assert.match(route, /isCurrentPracticeCompletion\(practiceDate/);
   assert.match(route, /calculateDailyStreak\(onTimeCompletionDates, today\)/);
   assert.match(route, /\.select\("metadata, created_at"\)/);
   assert.doesNotMatch(route, /service_role|createAdmin/);

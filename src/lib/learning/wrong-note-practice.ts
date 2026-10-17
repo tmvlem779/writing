@@ -1,4 +1,4 @@
-import { errorCorrectionItems } from "../curriculum/error-correction.ts";
+import { allErrorCorrectionItems } from "../curriculum/error-correction.ts";
 import { grammarElementLessons } from "../curriculum/grammar-elements.ts";
 import { sentenceStructureLessons, type ConceptCheck } from "../curriculum/sentence-structure.ts";
 import { grammarDiagnosticQuestions } from "../diagnosis/grammar-diagnostic.ts";
@@ -43,6 +43,7 @@ type PracticeKind =
   | "negation"
   | "causative-passive"
   | "quotation"
+  | "sentence-length"
   | "context";
 
 type VariantSeed = Omit<WrongNotePracticeQuestion, "id" | "label">;
@@ -327,6 +328,34 @@ const variantBank: Record<PracticeKind, [VariantSeed, VariantSeed]> = {
       explanation: "독자와 목적이 달라지면 높임과 요청 방식도 함께 조정해야 합니다.",
       multiple: false
     }
+  ],
+  "sentence-length": [
+    {
+      prompt: "다음 긴 문장을 두 문장으로 나눌 때 가장 알맞은 것은 무엇인가요? ‘점심을 먹고 운동장에 나갔으며 친구를 만나 축구를 하고 종이 울려 교실로 돌아왔다.’",
+      options: [
+        { id: "a", label: "점심을 먹고 운동장에 나갔다. 친구를 만나 축구를 하다가 종이 울려 교실로 돌아왔다." },
+        { id: "b", label: "점심을. 먹고 운동장에 나갔으며 친구를 만나 축구를 하고 종이 울려 교실로 돌아왔다." },
+        { id: "c", label: "점심을 먹고 운동장에. 나갔으며 친구를 만나 축구를 하고 종이 울려 교실로 돌아왔다." },
+        { id: "d", label: "점심을 먹고 운동장에 나갔으며 친구를 만나. 축구를 하고 종이 울려 교실로 돌아왔다." }
+      ],
+      correctOptionIds: ["a"],
+      hint: "장소가 바뀌거나 새로운 행동 묶음이 시작되는 지점을 찾아보세요.",
+      explanation: "운동장에 나간 뒤의 행동을 새 문장으로 나누면 사건의 흐름이 또렷해집니다.",
+      multiple: false
+    },
+    {
+      prompt: "같은 말의 반복을 줄여 가장 간결하게 다듬은 문장은 무엇인가요? ‘민지는 책을 골랐고 그 책을 빌려 그 책을 집에서 읽었다.’",
+      options: [
+        { id: "a", label: "민지는 책을 골라 빌린 뒤 집에서 읽었다." },
+        { id: "b", label: "민지는 책을 책으로 골라 그 책을 빌렸다." },
+        { id: "c", label: "민지는 골랐고 빌려 그 책을 그 책으로 읽었다." },
+        { id: "d", label: "민지는 책을 골랐으며 책을 빌렸으며 책을 읽었다." }
+      ],
+      correctOptionIds: ["a"],
+      hint: "주어가 같을 때 되풀이하지 않아도 뜻이 통하는 말을 찾아보세요.",
+      explanation: "같은 주어와 목적어의 불필요한 반복을 줄이면 뜻은 유지하면서 문장이 간결해집니다.",
+      multiple: false
+    }
   ]
 };
 
@@ -374,6 +403,7 @@ const conceptCatalog = [...sentenceStructureLessons, ...grammarElementLessons].f
 
 function classifyPractice(prompt: string, problemId: string): PracticeKind {
   const value = `${problemId} ${prompt}`;
+  if (/length|문장 길이|긴 문장|나누|반복/.test(value)) return "sentence-length";
   if (/인용|따옴표|말했다|quotation/.test(value)) return "quotation";
   if (/부정|못했다|않았다|negation/.test(value)) return "negation";
   if (/피동|사동|먹였다|열렸다|voice|causative/.test(value)) return "causative-passive";
@@ -418,7 +448,7 @@ function buildOriginalQuestion(note: WrongNoteRecord): WrongNotePracticeQuestion
   const concept = conceptCatalog.find(({ check }) => check.prompt === note.question);
   if (concept) return originalFromConceptCheck(concept.check);
 
-  const errorItem = errorCorrectionItems.find((item) =>
+  const errorItem = allErrorCorrectionItems.find((item) =>
     note.problemId.endsWith(item.id) || note.question.includes(item.tokens.join(" "))
   );
   if (errorItem) {
@@ -439,8 +469,10 @@ function buildOriginalQuestion(note: WrongNoteRecord): WrongNotePracticeQuestion
 export function buildWrongNotePractice(note: WrongNoteRecord): WrongNotePractice | null {
   const original = buildOriginalQuestion(note);
   if (!original) return null;
-  const errorItem = errorCorrectionItems.find((item) => note.problemId.endsWith(item.id));
-  const seeds = errorItem ? errorVariantBank[errorItem.id] : variantBank[classifyPractice(note.question, note.problemId)];
+  const errorItem = allErrorCorrectionItems.find((item) => note.problemId.endsWith(item.id));
+  const seeds = errorItem
+    ? errorVariantBank[errorItem.id] ?? variantBank[classifyPractice(note.question, note.problemId)]
+    : variantBank[classifyPractice(note.question, note.problemId)];
   const similar = seeds.map((seed, index) => ({
     ...seed,
     id: `similar-${index + 1}` as "similar-1" | "similar-2",

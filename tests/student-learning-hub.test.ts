@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { grammarDiagnosticQuestions, scoreDiagnosticAnswers } from "../src/lib/diagnosis/grammar-diagnostic.ts";
 import { sentenceBuildingQuestions, situationScenes } from "../src/lib/curriculum/situation-writing.ts";
-import { errorCorrectionItems } from "../src/lib/curriculum/error-correction.ts";
+import { errorCorrectionItems, sentenceRevisionItems } from "../src/lib/curriculum/error-correction.ts";
 import { getCourseLesson, getCourseLessons } from "../src/lib/curriculum/five-lesson-course.ts";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -87,6 +87,8 @@ test("오늘의 챌린지는 6차시 수업을, 스스로 유형 학습은 매�
   assert.match(dailyPracticeToday, /practicePlan\.type === "concept-learning"/);
   assert.match(dailyPracticeToday, /practicePlan\.type === "sentence-making"/);
   assert.match(dailyPracticeToday, /practicePlan\.type === "error-correction"/);
+  assert.match(dailyPracticeToday, /practicePlan\.type === "sentence-revision"/);
+  assert.match(dailyPracticeToday, /activityKind=\{practicePlan\.type\}/);
   assert.match(dailyPracticeToday, /onDailyComplete=\{completePractice\}/);
   assert.match(dailyPracticeToday, /body: JSON\.stringify\(\{ sessionId, practiceDate \}\)/);
   assert.match(dailyPracticeToday, /보충 학습 완료/);
@@ -203,14 +205,26 @@ test("P1·P2·P3: 틀린 문장 고치기는 오류 표시, 수정, 이유 설�
   assert.equal(errorCorrectionItems.length, 6);
   assert.ok(errorCorrectionItems.every((item) => item.incorrectTokenIndexes.length > 0));
   assert.ok(errorCorrectionItems.every((item) => item.acceptedCorrections.length > 0 && item.reasonKeywords.length > 0));
-  assert.match(errorCorrectionActivity, /1\. 틀린 부분 찾기/);
+  assert.match(errorCorrectionActivity, /"다듬을 부분 찾기" : "틀린 부분 찾기"/);
   assert.match(errorCorrectionActivity, /문법적으로 잘못된 부분을 골라 밑줄/);
-  assert.match(errorCorrectionActivity, /2\. 바르게 고치고 이유 쓰기/);
+  assert.match(errorCorrectionActivity, /"더 정확하고 읽기 쉽게 다듬기" : "바르게 고치고 이유 쓰기"/);
   assert.match(errorCorrectionActivity, /바르게 고친 문장/);
   assert.match(errorCorrectionActivity, /고친 이유/);
   assert.match(errorCorrectionActivity, /activity: "error"/);
   assert.match(errorCorrectionActivity, /onDailyComplete\?\.\(sessionId\)/);
   assert.match(errorCorrectionActivity, /if \(!acceptedCorrections\.includes/);
+});
+
+test("P3·P4·P5: 문학 활동 대신 호응·접속·문장 길이 조절 문제를 순환한다", () => {
+  assert.equal(sentenceRevisionItems.length, 6);
+  assert.deepEqual(
+    [...new Set(sentenceRevisionItems.map((item) => item.focus))].sort(),
+    ["문장 길이 조절", "문장 접속", "주어·서술어 호응"].sort()
+  );
+  assert.ok(sentenceRevisionItems.every((item) => item.incorrectTokenIndexes.length > 0));
+  assert.ok(sentenceRevisionItems.every((item) => item.acceptedCorrections.length > 0 && item.reasonKeywords.length > 0));
+  assert.match(errorCorrectionActivity, /문장을 더 정확하고 읽기 쉽게 다듬어요/);
+  assert.match(errorCorrectionActivity, /스스로 유형 학습 · \$\{isSentenceRevision \? "문장 다듬기"/);
 });
 
 test("P4·P5: 지난 날짜의 보충 학습은 완료로 기록하되 연속 학습에서는 제외한다", () => {

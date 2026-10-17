@@ -115,8 +115,9 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
             key={practicePlan.date}
             onDailyComplete={completePractice}
           />
-        ) : practicePlan.type === "error-correction" ? (
+        ) : practicePlan.type === "error-correction" || practicePlan.type === "sentence-revision" ? (
           <ErrorCorrectionActivity
+            activityKind={practicePlan.type}
             itemId={practicePlan.materialId}
             key={practicePlan.date}
             onDailyComplete={completePractice}

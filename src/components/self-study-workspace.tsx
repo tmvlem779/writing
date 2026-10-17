@@ -14,10 +14,7 @@ type ProgressResponse = {
 
 const pathOffsets = [0, 1, 2, 1];
 
-function RoadmapIcon({ icon }: { icon: "book" | "news" | "pencil" | "concept" | "error" }) {
-  if (icon === "book") {
-    return <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 10c7-2 12 0 16 4v25c-4-4-9-6-16-4V10Zm32 0c-7-2-12 0-16 4v25c4-4 9-6 16-4V10Z" /><path d="M24 14v25" /></svg>;
-  }
+function RoadmapIcon({ icon }: { icon: "news" | "pencil" | "concept" | "error" | "revision" }) {
   if (icon === "news") {
     return <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="7" width="32" height="34" rx="5" /><path d="M15 15h10M15 22h18M15 29h18M15 36h12" /></svg>;
   }
@@ -26,6 +23,9 @@ function RoadmapIcon({ icon }: { icon: "book" | "news" | "pencil" | "concept" | 
   }
   if (icon === "error") {
     return <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 9h28v30H10z" /><path d="M16 17h16M16 24h8M16 31h16" /><path d="m28 23 3 3 6-7" /></svg>;
+  }
+  if (icon === "revision") {
+    return <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 13h22M9 22h30M9 31h18" /><path d="m29 35 8-8 4 4-8 8-6 2 2-6Z" /></svg>;
   }
   return <svg viewBox="0 0 48 48" aria-hidden="true"><path d="m10 37 4-11L33 7l8 8-19 19-12 3Z" /><path d="m29 11 8 8M14 26l8 8" /></svg>;
 }

@@ -7,6 +7,7 @@ import { recordWrongAnswer } from "@/lib/learning/wrong-answer-client";
 
 type ErrorCorrectionActivityProps = {
   itemId: string;
+  activityKind?: "error-correction" | "sentence-revision";
   onDailyComplete?: (sessionId: string) => void | Promise<void>;
 };
 
@@ -25,9 +26,10 @@ function sameIndexes(selected: number[], expected: number[]) {
     && [...selected].sort((a, b) => a - b).every((value, index) => value === [...expected].sort((a, b) => a - b)[index]);
 }
 
-export function ErrorCorrectionActivity({ itemId, onDailyComplete }: ErrorCorrectionActivityProps) {
+export function ErrorCorrectionActivity({ itemId, activityKind = "error-correction", onDailyComplete }: ErrorCorrectionActivityProps) {
   const item = getErrorCorrectionItem(itemId);
-  const problemId = `daily-error-${item.id}`;
+  const isSentenceRevision = activityKind === "sentence-revision";
+  const problemId = `${isSentenceRevision ? "daily-revision" : "daily-error"}-${item.id}`;
   const [selectedIndexes, setSelectedIndexes] = useState<number[]>([]);
   const [selectionConfirmed, setSelectionConfirmed] = useState(false);
   const [correction, setCorrection] = useState("");
@@ -55,10 +57,10 @@ export function ErrorCorrectionActivity({ itemId, onDailyComplete }: ErrorCorrec
       setSelectionFeedback({ kind: "retry", message: item.selectionHint });
       void recordWrongAnswer({
         source: "self-study",
-        sourceLabel: "스스로 유형 학습 · 틀린 문장 고치기",
+        sourceLabel: `스스로 유형 학습 · ${isSentenceRevision ? "문장 다듬기" : "틀린 문장 고치기"}`,
         problemId,
         problemTitle: item.title,
-        question: `${item.tokens.join(" ")}에서 문법적으로 잘못된 부분을 찾으세요.`,
+        question: `${item.tokens.join(" ")} ${item.selectionPrompt ?? "문법적으로 잘못된 부분을 찾으세요."}`,
         submittedAnswer: selectedIndexes.map((index) => item.tokens[index]).join(" / "),
         feedbackHint: item.selectionHint
       });
@@ -111,7 +113,10 @@ export function ErrorCorrectionActivity({ itemId, onDailyComplete }: ErrorCorrec
   return (
     <section className="error-correction-shell" aria-labelledby="error-correction-title">
       <header>
-        <div><span>찾기 → 고치기 → 이유 설명</span><h2 id="error-correction-title">틀린 문장을 내 힘으로 고쳐요</h2></div>
+        <div>
+          <span>찾기 → 고치기 → 이유 설명</span>
+          <h2 id="error-correction-title">{isSentenceRevision ? "문장을 더 정확하고 읽기 쉽게 다듬어요" : "틀린 문장을 내 힘으로 고쳐요"}</h2>
+        </div>
         <strong>{item.focus}</strong>
       </header>
 
@@ -119,8 +124,8 @@ export function ErrorCorrectionActivity({ itemId, onDailyComplete }: ErrorCorrec
         <div className="error-correction-context"><span>상황</span><p>{item.context}</p></div>
 
         <section className="error-correction-stage" aria-labelledby="error-mark-title">
-          <span>1. 틀린 부분 찾기</span>
-          <h3 id="error-mark-title">문법적으로 잘못된 부분을 골라 밑줄을 그어 보세요.</h3>
+          <span>1. {isSentenceRevision ? "다듬을 부분 찾기" : "틀린 부분 찾기"}</span>
+          <h3 id="error-mark-title">{item.selectionPrompt ?? "문법적으로 잘못된 부분을 골라 밑줄을 그어 보세요."}</h3>
           <div className="error-token-line" aria-label="오류가 있는 문장">
             {item.tokens.map((token, index) => (
               <button
@@ -148,8 +153,8 @@ export function ErrorCorrectionActivity({ itemId, onDailyComplete }: ErrorCorrec
 
         {selectionConfirmed && (
           <section className="error-correction-stage" aria-labelledby="error-revise-title">
-            <span>2. 바르게 고치고 이유 쓰기</span>
-            <h3 id="error-revise-title">문장 전체를 바르게 고친 뒤, 왜 고쳤는지 설명해 보세요.</h3>
+            <span>2. {isSentenceRevision ? "더 정확하고 읽기 쉽게 다듬기" : "바르게 고치고 이유 쓰기"}</span>
+            <h3 id="error-revise-title">문장 전체를 {isSentenceRevision ? "다듬은" : "바르게 고친"} 뒤, 왜 고쳤는지 설명해 보세요.</h3>
             <label htmlFor="corrected-sentence">바르게 고친 문장</label>
             <textarea
               disabled={completed}

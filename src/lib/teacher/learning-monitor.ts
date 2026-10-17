@@ -1,6 +1,6 @@
 import { scaffoldLabel } from "../agent/state-machine.ts";
 import { grammarSixLessonCourse } from "../curriculum/five-lesson-course.ts";
-import { buildDailyRoadmap, getKoreanDate } from "../learning/daily-practice.ts";
+import { buildDailyRoadmap, getKoreanDate, isCurrentPracticeCompletion } from "../learning/daily-practice.ts";
 
 export type LearningArea = "challenge" | "self-study" | "wrong-notes";
 
@@ -200,7 +200,12 @@ export function buildStudentLearningMonitor(input: StudentMonitorInput): Student
   const legacySessions = areaStartEvents.length === 0 ? input.sessions : [];
   const challengeSessions = input.sessions.filter((session) => challengeSessionIds.has(session.id)).concat(legacySessions);
   const selfStudySessions = input.sessions.filter((session) => selfStudySessionIds.has(session.id));
-  const dailyCompletions = input.events.filter((event) => event.eventType === "daily_practice_completed");
+  const dailyCompletions = input.events
+    .filter((event) => event.eventType === "daily_practice_completed")
+    .filter((event) => {
+      const practiceDate = metadataString(event.metadata, "practiceDate");
+      return !practiceDate || isCurrentPracticeCompletion(practiceDate, metadataString(event.metadata, "practiceType"));
+    });
   const challengeWrong = input.wrongAnswers.filter((answer) => answer.source === "challenge");
   const selfStudyWrong = input.wrongAnswers.filter((answer) => answer.source === "self-study");
   const unresolvedChallenge = challengeWrong.filter((answer) => !answer.resolvedAt);
@@ -314,7 +319,8 @@ export function buildStudentLearningMonitor(input: StudentMonitorInput): Student
     authentic: "실생활 자료",
     "sentence-making": "문장 만들기",
     "concept-learning": "개념학습",
-    "error-correction": "틀린 문장 고치기"
+    "error-correction": "틀린 문장 고치기",
+    "sentence-revision": "문장 다듬기"
   };
   const uniqueDailyCompletions = new Map<string, MonitorEvent>();
   for (const event of [...dailyCompletions].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))) {

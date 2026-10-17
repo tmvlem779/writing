@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { buildClassLearningAnalysis, buildStudentLearningMonitor } from "../src/lib/teacher/learning-monitor.ts";
+import { getDailyPracticePlan } from "../src/lib/learning/daily-practice.ts";
 
 const read = (path: string) => fs.readFileSync(path, "utf8");
 
 test("TEACHER: 학생별 현황은 세 학습 영역을 분리해 제공한다", () => {
+  const completedPlan = getDailyPracticePlan("2026-10-05");
   const monitor = buildStudentLearningMonitor({
     userId: "student-1",
     name: "김문득",
@@ -20,7 +22,7 @@ test("TEACHER: 학생별 현황은 세 학습 영역을 분리해 제공한다",
       { sessionId: "challenge-session", eventType: "area_started", conceptCode: "challenge", metadata: { learningArea: "challenge" }, createdAt: "2026-10-06T11:58:00+09:00" },
       { sessionId: "challenge-session", eventType: "scaffolded_success", conceptCode: "create", metadata: { scaffold_level: 2 }, createdAt: "2026-10-06T11:59:00+09:00" },
       { sessionId: "self-session", eventType: "area_started", conceptCode: "self-study", metadata: { learningArea: "self-study" }, createdAt: "2026-10-05T10:00:00+09:00" },
-      { sessionId: "self-session", eventType: "daily_practice_completed", conceptCode: "daily_practice", metadata: { practiceDate: "2026-10-05", practiceType: "error-correction", title: "틀린 문장 고치기" }, createdAt: "2026-10-05T10:10:00+09:00" }
+      { sessionId: "self-session", eventType: "daily_practice_completed", conceptCode: "daily_practice", metadata: { practiceDate: "2026-10-05", practiceType: completedPlan.type, title: completedPlan.title }, createdAt: "2026-10-05T10:10:00+09:00" }
     ],
     wrongAnswers: [],
     challengeProgress: [
@@ -38,7 +40,7 @@ test("TEACHER: 학생별 현황은 세 학습 영역을 분리해 제공한다",
   assert.equal(monitor.challengeActivities.length, 6);
   assert.equal(monitor.challengeActivities[0].state, "completed");
   assert.equal(monitor.selfStudyActivities.length, 30);
-  assert.equal(monitor.selfStudyActivities.find((activity) => activity.state === "completed")?.typeLabel, "틀린 문장 고치기");
+  assert.equal(monitor.selfStudyActivities.find((activity) => activity.state === "completed")?.typeLabel, completedPlan.typeLabel);
   assert.equal(monitor.analysis.hintCount, 1);
 });
 
@@ -164,6 +166,7 @@ test("RESPONSIVE: 교사 학습 현황은 태블릿과 모바일에서 열 수�
 });
 
 test("TEACHER: 지난 날짜의 보충 유형학습은 제때 완료와 다른 상태로 표시한다", () => {
+  const latePlan = getDailyPracticePlan("2026-10-04");
   const monitor = buildStudentLearningMonitor({
     userId: "student-late",
     name: "박보충",
@@ -175,7 +178,7 @@ test("TEACHER: 지난 날짜의 보충 유형학습은 제때 완료와 다른 �
       sessionId: "late-session",
       eventType: "daily_practice_completed",
       conceptCode: "daily_practice",
-      metadata: { practiceDate: "2026-10-04", practiceType: "literature", title: "문학 작품" },
+      metadata: { practiceDate: "2026-10-04", practiceType: latePlan.type, title: latePlan.title },
       createdAt: "2026-10-06T10:00:00+09:00"
     }],
     wrongAnswers: [],
@@ -184,7 +187,7 @@ test("TEACHER: 지난 날짜의 보충 유형학습은 제때 완료와 다른 �
   const component = read("src/components/student-learning-monitor.tsx");
   const styles = read("src/app/globals.css");
 
-  assert.equal(monitor.selfStudyActivities.find((activity) => activity.title === "문학 작품")?.state, "completed-late");
+  assert.equal(monitor.selfStudyActivities.find((activity) => activity.title === latePlan.title)?.state, "completed-late");
   assert.match(component, /보충 학습 완료/);
   assert.match(component, /className="completed-late"/);
   assert.match(styles, /\.teacher-self-study-cells button\.completed-late/);

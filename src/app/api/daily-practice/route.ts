@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { calculateDailyStreak, getDailyPracticePlan, getKoreanDate, getSelectablePracticeDate } from "@/lib/learning/daily-practice";
+import { calculateDailyStreak, getDailyPracticePlan, getKoreanDate, getSelectablePracticeDate, isCurrentPracticeCompletion } from "@/lib/learning/daily-practice";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 const completionSchema = z.object({
@@ -20,6 +20,7 @@ function completionProgressFrom(rows: LearningEventRow[] | null | undefined) {
     if (!row.metadata || typeof row.metadata !== "object") continue;
     const practiceDate = (row.metadata as Record<string, unknown>).practiceDate;
     if (typeof practiceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(practiceDate)) continue;
+    if (!isCurrentPracticeCompletion(practiceDate, (row.metadata as Record<string, unknown>).practiceType)) continue;
     const completedDate = getKoreanDate(new Date(row.created_at));
     const previous = byDate.get(practiceDate);
     byDate.set(practiceDate, { completedOnTime: previous?.completedOnTime === true || completedDate <= practiceDate });
