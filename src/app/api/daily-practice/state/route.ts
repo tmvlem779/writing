@@ -9,7 +9,8 @@ const messageSchema = z.object({
   role: z.enum(["student", "assistant"]),
   content: z.string().max(2000)
 });
-const stateSchema = z.object({
+const realLifeStateSchema = z.object({
+  kind: z.literal("real-life").optional(),
   mode: z.enum(["structure", "effect", "rewrite"]),
   completedModes: z.array(z.enum(["structure", "effect", "rewrite"])).max(3),
   assistedModes: z.array(z.enum(["structure", "effect", "rewrite"])).max(3).default([]),
@@ -22,6 +23,37 @@ const stateSchema = z.object({
   questionAttemptCount: z.number().int().min(0).max(20),
   questionHintCount: z.number().int().min(0).max(20)
 });
+const sentenceMakingStateSchema = z.object({
+  kind: z.literal("sentence-making"),
+  sceneId: materialIdSchema,
+  draft: z.string().max(2500),
+  response: agentResponseSchema.nullable(),
+  history: z.array(messageSchema).max(6),
+  scaffoldLevel: z.number().int().min(0).max(4),
+  attemptCount: z.number().int().min(0).max(20),
+  questionAttemptCount: z.number().int().min(0).max(20),
+  questionHintCount: z.number().int().min(0).max(20),
+  learningQuestionCount: z.number().int().min(0).max(4),
+  previousStageSentence: z.object({
+    content: z.string().max(1500),
+    source: z.enum(["student", "example"])
+  }).nullable(),
+  usedAssistance: z.boolean().default(false)
+});
+const correctionStateSchema = z.object({
+  kind: z.literal("error-correction"),
+  selectedIndexes: z.array(z.number().int().min(0).max(100)).max(30),
+  selectionConfirmed: z.boolean(),
+  selectionAttempts: z.number().int().min(0).max(20),
+  correctionAttempts: z.number().int().min(0).max(20),
+  correction: z.string().max(500),
+  reason: z.string().max(800),
+  selectionFeedback: z.object({ kind: z.enum(["retry", "success"]), message: z.string().max(1000) }).nullable(),
+  revisionFeedback: z.object({ kind: z.enum(["retry", "success"]), message: z.string().max(1000) }).nullable(),
+  completed: z.boolean(),
+  completionMode: z.enum(["independent", "assisted"]).nullable()
+});
+const stateSchema = z.union([realLifeStateSchema, sentenceMakingStateSchema, correctionStateSchema]);
 const saveSchema = z.object({
   sessionId: z.string().min(1).max(100),
   practiceDate: dateSchema,

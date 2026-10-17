@@ -5,6 +5,7 @@ import { MondeukLoading } from "@/components/mondeuk-loading";
 import type { AgentResponse } from "@/lib/agent/schema";
 import { scaffoldLabel } from "@/lib/agent/state-machine";
 import { getCourseLesson, getCourseTrack, type CourseLessonNumber, type CourseTrackId } from "@/lib/curriculum/five-lesson-course";
+import type { DailyCompletionMode } from "@/lib/learning/daily-practice";
 import {
   buildRealLifeCoreQuestions,
   buildRealLifeTask,
@@ -21,6 +22,7 @@ type Message = { role: "student" | "assistant"; content: string };
 type SupportMode = "submit" | "hint";
 
 type SavedRealLifeProgress = {
+  kind?: "real-life";
   mode: RealLifePracticeMode;
   completedModes: RealLifePracticeMode[];
   assistedModes: RealLifePracticeMode[];
@@ -98,7 +100,7 @@ type RealLifeChapterProps = {
   initialMaterialId?: RealLifeMaterialKind;
   practiceDate?: string;
   dailyMode?: boolean;
-  onDailyComplete?: (sessionId: string) => void | Promise<void>;
+  onDailyComplete?: (sessionId: string, completionMode?: DailyCompletionMode) => void | Promise<void>;
 };
 
 export function RealLifeChapter({
@@ -200,7 +202,7 @@ export function RealLifeChapter({
         setAttemptCount(saved.attemptCount);
         setQuestionAttemptCount(restartRewrite ? 0 : saved.questionAttemptCount);
         setQuestionHintCount(restartRewrite ? 0 : saved.questionHintCount);
-        setSessionId(body.sessionId ?? null);
+        setSessionId(saved.learningQuestionCount > 0 ? body.sessionId ?? null : null);
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : "학습 진행을 불러오지 못했습니다.");
       } finally {
@@ -367,22 +369,29 @@ export function RealLifeChapter({
       const nextLearningQuestionCount = acceptedLearningQuestion
         ? Math.min(3, learningQuestionCount + 1)
         : learningQuestionCount;
-      const next = acceptedLearningQuestion
-        && !rawNext.activityComplete
-        && nextLearningQuestionCount < coreQuestionPlan.length
-        ? { ...rawNext, question: coreQuestionPlan[nextLearningQuestionCount] }
-        : rawNext;
-      const modeFinished = sequentialDailyPractice
-        && nextLearningQuestionCount >= 3
-        && (next.activityComplete || next.questionResolution === "reveal_and_advance");
+      const reachesModeEnd = sequentialDailyPractice
+        && acceptedLearningQuestion
+        && nextLearningQuestionCount >= 3;
+      const next = acceptedLearningQuestion && !reachesModeEnd
+        ? { ...rawNext, activityComplete: false, question: coreQuestionPlan[nextLearningQuestionCount] }
+        : reachesModeEnd
+          ? { ...rawNext, activityComplete: true, question: "" }
+          : rawNext;
+      const modeFinished = reachesModeEnd;
       const nextCompletedModes = modeFinished
         ? [...new Set([...completedModes, mode])]
         : completedModes;
-      const nextAssistedModes = modeFinished && !next.activityComplete
+      const turnUsedAssistance = sequentialDailyPractice
+        && !selectionTurn
+        && (
+          supportMode === "hint"
+          || rawNext.questionResolution === "reveal_and_advance"
+          || rawNext.answerStatus === "incorrect"
+          || rawNext.answerStatus === "partial"
+        );
+      const nextAssistedModes = turnUsedAssistance
         ? [...new Set([...assistedModes, mode])]
-        : next.activityComplete
-          ? assistedModes.filter((item) => item !== mode)
-          : assistedModes;
+        : assistedModes;
       const nextAttemptCount = Math.min(20, attemptCount + 1);
       const nextHistory = [
         ...history,
@@ -459,11 +468,10 @@ export function RealLifeChapter({
       const allModesComplete = realLifeModeOrder.every((item) => nextCompletedModes.includes(item));
       const dailySequenceComplete = sequentialDailyPractice
         && allModesComplete
-        && nextAssistedModes.length === 0
         && next.activityComplete;
       const regularActivityComplete = !sequentialDailyPractice && supportMode === "submit" && next.activityComplete;
       if (!selectionTurn && (dailySequenceComplete || regularActivityComplete || literatureSequenceComplete)) {
-        await onDailyComplete?.(id);
+        await onDailyComplete?.(id, nextAssistedModes.length > 0 ? "assisted" : "independent");
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "문제가 생겼습니다.");
@@ -596,6 +604,7 @@ export function RealLifeChapter({
     setQuestionAttemptCount(0);
     setQuestionHintCount(0);
     setScaffoldLevel(0);
+    setSessionId(null);
     setError("");
     if (sessionId) {
       void persistProgress(sessionId, {

@@ -1,4 +1,10 @@
-export type SituationSceneId = "rainy-gate" | "library-help" | "group-presentation";
+export type SituationSceneId =
+  | "rainy-gate"
+  | "library-help"
+  | "group-presentation"
+  | "science-experiment"
+  | "lunch-campaign"
+  | "school-broadcast";
 
 export type SituationScene = {
   id: SituationSceneId;
@@ -40,6 +46,30 @@ export const situationScenes: SituationScene[] = [
     setting: "발표를 앞둔 교실에서 두 학생이 함께 준비하고 있습니다.",
     firstCondition: sentenceBuildingQuestions[0],
     focusConcepts: ["이어진문장", "의미 관계", "정보 초점"]
+  },
+  {
+    id: "science-experiment",
+    order: 4,
+    title: "과학 실험 준비",
+    setting: "과학실에서 두 학생이 실험 도구를 준비합니다.",
+    firstCondition: sentenceBuildingQuestions[0],
+    focusConcepts: ["문장 성분", "시간 관계", "원인·결과"]
+  },
+  {
+    id: "lunch-campaign",
+    order: 5,
+    title: "급식실 캠페인",
+    setting: "점심시간에 학생들이 음식물 쓰레기 줄이기 활동을 합니다.",
+    firstCondition: sentenceBuildingQuestions[0],
+    focusConcepts: ["이어진문장", "조건 관계", "정보 초점"]
+  },
+  {
+    id: "school-broadcast",
+    order: 6,
+    title: "학교 방송 준비",
+    setting: "방송실에서 학생들이 아침 방송을 준비합니다.",
+    firstCondition: sentenceBuildingQuestions[0],
+    focusConcepts: ["높임 표현", "시간 표현", "문장 확대"]
   }
 ];
 

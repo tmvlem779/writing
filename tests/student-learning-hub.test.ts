@@ -90,7 +90,7 @@ test("오늘의 챌린지는 6차시 수업을, 스스로 유형 학습은 매�
   assert.match(dailyPracticeToday, /practicePlan\.type === "sentence-revision"/);
   assert.match(dailyPracticeToday, /activityKind=\{practicePlan\.type\}/);
   assert.match(dailyPracticeToday, /onDailyComplete=\{completePractice\}/);
-  assert.match(dailyPracticeToday, /body: JSON\.stringify\(\{ sessionId, practiceDate \}\)/);
+  assert.match(dailyPracticeToday, /body: JSON\.stringify\(\{ sessionId, practiceDate, completionMode \}\)/);
   assert.match(dailyPracticeToday, /보충 학습 완료/);
   assert.match(dailyPracticeToday, /showOverview=\{false\}/);
   assert.match(dailyPracticeToday, /일 연속 학습/);
@@ -138,15 +138,15 @@ test("P1·P3: 챕터 2는 불필요한 수치를 숨기고 숙달되면 질문�
 test("P1: 챕터 2는 같은 질문의 답변·힌트 횟수만 세고 정답 공개 뒤 다음 질문을 계속한다", () => {
   assert.match(practiceChapter, /questionAttemptCount/);
   assert.match(practiceChapter, /questionHintCount/);
-  assert.match(practiceChapter, /currentQuestion: response\?\.question \|\| selected\.prompt/);
-  assert.match(practiceChapter, /next\.questionResolution === "continue"/);
+  assert.match(practiceChapter, /currentQuestion: response\?\.question \|\| currentCoreQuestion/);
+  assert.match(practiceChapter, /rawNext\.questionResolution === "reveal_and_advance"/);
   assert.match(practiceChapter, /setQuestionAttemptCount\(0\)/);
   assert.match(practiceChapter, /setQuestionHintCount\(0\)/);
-  assert.match(practiceChapter, /response\.questionResolution === "reveal_and_advance"/);
+  assert.match(practiceChapter, /rawNext\.questionResolution === "reveal_and_advance"/);
   assert.match(practiceChapter, /이 질문의 정답 확인/);
-  assert.match(practiceChapter, /다음 학습 질문으로 이어갈게요/);
+  assert.match(practiceChapter, /coreQuestionPlan\[nextLearningQuestionCount\]/);
   assert.doesNotMatch(practiceChapter, /setRevealedAnswer|3회 생각 후 정답 확인/);
-  assert.match(practiceChapter, /if \(next\.activityComplete\) \{/);
+  assert.match(practiceChapter, /next\.activityComplete/);
 });
 
 test("P1·DATA: 오늘의 챌린지 진행을 계정별로 복원하고 완료 활동도 다시 풀 수 있다", () => {
@@ -211,8 +211,10 @@ test("P1·P2·P3: 틀린 문장 고치기는 오류 표시, 수정, 이유 설�
   assert.match(errorCorrectionActivity, /바르게 고친 문장/);
   assert.match(errorCorrectionActivity, /고친 이유/);
   assert.match(errorCorrectionActivity, /activity: "error"/);
-  assert.match(errorCorrectionActivity, /onDailyComplete\?\.\(sessionId\)/);
-  assert.match(errorCorrectionActivity, /if \(!acceptedCorrections\.includes/);
+  assert.match(errorCorrectionActivity, /onDailyComplete\?\.\(id, nextMode\)/);
+  assert.match(errorCorrectionActivity, /acceptedCorrections\.includes/);
+  assert.match(errorCorrectionActivity, /nextAttempts >= 3/);
+  assert.match(errorCorrectionActivity, /persistProgress/);
 });
 
 test("P3·P4·P5: 문학 활동 대신 호응·접속·문장 길이 조절 문제를 순환한다", () => {
@@ -234,8 +236,8 @@ test("P4·P5: 지난 날짜의 보충 학습은 완료로 기록하되 연속 �
   assert.match(todayPracticePage, /searchParams: Promise/);
   assert.match(dailyPracticeToday, /getSelectablePracticeDate/);
   assert.match(dailyPracticeToday, /if \(practiceCompleted \|\| completingRef\.current\)/);
-  assert.match(dailyPracticeToday, /JSON\.stringify\(\{ sessionId, practiceDate \}\)/);
-  assert.match(selfStudyWorkspace, /status === "completed-late"/);
+  assert.match(dailyPracticeToday, /JSON\.stringify\(\{ sessionId, practiceDate, completionMode \}\)/);
+  assert.match(selfStudyWorkspace, /status\.startsWith\("completed"\)/);
   assert.match(selfStudyWorkspace, /보충 학습했어요/);
   assert.match(dailyPracticeToday, /연속 학습 기록 제외/);
 });
@@ -247,18 +249,20 @@ test("학생 학습 탭은 별도 책장 애니메이션 없이 즉시 이동한
   assert.doesNotMatch(learningBookShell, /book-turn-transition|rotateY|setTimeout/);
 });
 
-test("P1·P3·P5: 개념학습은 첫 답 뒤 오답에만 단서를 주고 정답을 찾으면 하루 학습을 완료한다", () => {
+test("P1·P3·P5: 개념학습은 정답 선택 뒤 근거까지 확인하고 도움 완료를 구분한다", () => {
   assert.match(conceptLearningActivity, /getDiagnosticQuestion/);
   assert.match(conceptLearningActivity, /question\.retryHint/);
   assert.match(conceptLearningActivity, /if \(!correct\)/);
   assert.match(conceptLearningActivity, /먼저 내 힘으로 판단해 보세요\. 틀린 뒤에만 단서가 열립니다/);
   assert.match(conceptLearningActivity, /sourceLabel: "스스로 유형 학습 · 개념학습"/);
-  assert.match(conceptLearningActivity, /onDailyComplete\?\.\(sessionId\)/);
+  assert.match(conceptLearningActivity, /getDiagnosticEvidenceCheck/);
+  assert.match(conceptLearningActivity, /근거 확인/);
+  assert.match(conceptLearningActivity, /onDailyComplete\?\.\(sessionId, assisted \? "assisted" : "independent"\)/);
   assert.doesNotMatch(conceptLearningActivity, /AI 진단평가/);
 });
 
 test("P2·P3·P4: 그림 없이 글로 제시한 상황에서 학생이 먼저 문장을 만들고 질문을 이어 간다", () => {
-  assert.equal(situationScenes.length, 3);
+  assert.equal(situationScenes.length, 6);
   assert.ok(situationScenes.every((scene) => scene.setting.length <= 35));
   assert.ok(situationScenes.every((scene) => !/정리하고|화면을 만들고|위치를 안내|우산을 기울여/.test(scene.setting)));
   assert.ok(situationScenes.every((scene) => !("wordHints" in scene)));
@@ -276,7 +280,8 @@ test("P2·P3·P4: 그림 없이 글로 제시한 상황에서 학생이 먼저 �
   assert.match(situationWritingActivity, /\[학생이 만든 문장\]/);
   assert.match(situationWritingActivity, /AI 학습 도우미/);
   assert.match(situationWritingActivity, /\[활동 완료 기준\]/);
-  assert.match(situationWritingActivity, /supportMode === "submit" && next\.activityComplete/);
+  assert.match(situationWritingActivity, /next\.activityComplete\) await onDailyComplete/);
+  assert.match(situationWritingActivity, /persistProgress/);
   assert.doesNotMatch(situationWritingActivity, /활용할 수 있는 말|scene\.wordHints/);
   assert.doesNotMatch(situationWritingActivity, /모범 답안|정답 문장:/);
   assert.ok(situationWritingActivity.indexOf('className="coach-card situation-coach"') < situationWritingActivity.indexOf('htmlFor="situation-sentence"'));
@@ -361,14 +366,14 @@ test("P1·P3: 스스로 유형학습 AI 활동은 과제 아래에서 힌트와 
   const situationDraft = situationWritingActivity.indexOf('htmlFor="situation-sentence"');
   assert.ok(situationTask < situationCoach && situationCoach < situationDraft);
   assert.match(situationWritingActivity, /next\.question !== currentQuestion \|\| next\.activityComplete/);
-  assert.match(situationWritingActivity, /if \(supportMode === "submit" && next\.activityComplete\) await onDailyComplete/);
+  assert.match(situationWritingActivity, /if \(next\.activityComplete\) await onDailyComplete/);
 
   const realLifeTask = realLifeChapter.indexOf('className="real-life-task"');
   const realLifeCoach = realLifeChapter.indexOf('<AiCoach response={response} />', realLifeTask);
   const realLifeDraft = realLifeChapter.indexOf('htmlFor="real-life-draft"', realLifeTask);
   assert.ok(realLifeTask < realLifeCoach && realLifeCoach < realLifeDraft);
   assert.match(realLifeChapter, /next\.question !== currentQuestion \|\| next\.activityComplete/);
-  assert.match(realLifeChapter, /supportMode === "submit" && next\.activityComplete/);
+  assert.match(realLifeChapter, /dailySequenceComplete/);
   assert.match(realLifeChapter, /questionAttemptCount/);
   assert.match(realLifeChapter, /questionHintCount/);
   assert.doesNotMatch(realLifeChapter, /if \(!selectionTurn\) await onDailyComplete/);
@@ -380,8 +385,8 @@ test("P1·P3·DATA: 실생활 자료는 세 단계를 순서대로 열고 핵심
   assert.match(realLifeChapter, /앞 활동을 마치면 열려요/);
   assert.match(realLifeChapter, /\[학습 질문 진행\] \$\{learningQuestionCount\}\/3/);
   assert.match(realLifeChapter, /\[일일 활동 마지막 단계\] \$\{mode === "rewrite" \? "예" : "아니요"\}/);
-  assert.match(agentTurnApi, /boundedIntermediateStep/);
-  assert.match(agentTurnApi, /result\.response\.activityComplete && !boundedIntermediateStep/);
+  assert.match(agentTurnApi, /if \(result\.response\.activityComplete\)/);
+  assert.match(realLifeChapter, /setSessionId\(null\)/);
   assert.match(realLifeChapter, /보조 질문은 횟수에 포함하지 않아요/);
   assert.match(realLifeChapter, /dailySequenceComplete/);
   assert.match(realLifeChapter, /\/api\/daily-practice\/state/);

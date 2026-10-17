@@ -8,6 +8,7 @@ type ProgressResponse = {
   today: string;
   completionDates: string[];
   lateCompletionDates: string[];
+  assistedCompletionDates: string[];
   streak: number;
   error?: string;
 };
@@ -34,16 +35,17 @@ export function SelfStudyWorkspace() {
   const [today, setToday] = useState(getKoreanDate());
   const [completionDates, setCompletionDates] = useState<string[]>([]);
   const [lateCompletionDates, setLateCompletionDates] = useState<string[]>([]);
+  const [assistedCompletionDates, setAssistedCompletionDates] = useState<string[]>([]);
   const [streak, setStreak] = useState(0);
   const [loading, setLoading] = useState(true);
   const [progressError, setProgressError] = useState("");
 
   const todayPlan = useMemo(() => getDailyPracticePlan(today), [today]);
   const roadmap = useMemo(
-    () => buildDailyRoadmap(today, completionDates, lateCompletionDates),
-    [today, completionDates, lateCompletionDates]
+    () => buildDailyRoadmap(today, completionDates, lateCompletionDates, assistedCompletionDates),
+    [today, completionDates, lateCompletionDates, assistedCompletionDates]
   );
-  const roadmapCompleted = roadmap.filter((day) => day.status === "completed" || day.status === "completed-late").length;
+  const roadmapCompleted = roadmap.filter((day) => day.status.startsWith("completed")).length;
 
   useEffect(() => {
     let active = true;
@@ -56,6 +58,7 @@ export function SelfStudyWorkspace() {
         setToday(body.today);
         setCompletionDates(body.completionDates);
         setLateCompletionDates(body.lateCompletionDates ?? []);
+        setAssistedCompletionDates(body.assistedCompletionDates ?? []);
         setStreak(body.streak);
       } catch (error) {
         if (active) setProgressError(error instanceof Error ? error.message : "학습 기록을 불러오지 못했습니다.");
@@ -89,7 +92,7 @@ export function SelfStudyWorkspace() {
             <div className="daily-path" aria-label="30일 문법 학습 로드맵">
               {roadmap.map((day, index) => {
                 const isToday = day.date === today;
-                const isCompleted = day.status === "completed" || day.status === "completed-late";
+                const isCompleted = day.status.startsWith("completed");
                 const isAvailable = day.status !== "locked";
                 const offset = pathOffsets[index % pathOffsets.length];
                 const nextOffset = pathOffsets[(index + 1) % pathOffsets.length];
@@ -99,7 +102,7 @@ export function SelfStudyWorkspace() {
                     <div className="daily-path-copy">
                       <span>{index + 1} / 30</span>
                       <strong>{day.title}</strong>
-                      <small>{day.status === "completed-late" ? "보충 학습했어요 · 연속 학습 기록에는 포함되지 않아요" : day.status === "completed" ? "제때 완료했어요 · 다시 학습할 수 있어요" : day.status === "today" ? `${day.description} 눌러서 시작해요.` : day.status === "missed" ? "지난 학습 · 연속 학습 기록에는 포함되지 않아요" : "차례가 되면 열려요"}</small>
+                      <small>{day.status === "completed-assisted-late" ? "도움을 받아 보충 완료했어요 · 독립 숙달은 아니에요" : day.status === "completed-assisted" ? "도움을 받아 완료했어요 · 독립 숙달과 구분해 기록했어요" : day.status === "completed-late" ? "보충 학습했어요 · 연속 학습 기록에는 포함되지 않아요" : day.status === "completed" ? "제때 완료했어요 · 다시 학습할 수 있어요" : day.status === "today" ? `${day.description} 눌러서 시작해요.` : day.status === "missed" ? "지난 학습 · 연속 학습 기록에는 포함되지 않아요" : "차례가 되면 열려요"}</small>
                     </div>
                     {isAvailable ? (
                       <a

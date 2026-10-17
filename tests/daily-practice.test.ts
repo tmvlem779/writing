@@ -15,7 +15,7 @@ import {
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("P1·P3·P5·P6: 문학을 제외한 다섯 유형은 5일마다 모두 나오되 날짜 기반 순서로 안정적으로 섞인다", () => {
+test("P1·P3·P5·P6: 문학을 제외한 다섯 유형은 5일마다 한 번씩, 30일에는 여섯 번씩 나온다", () => {
   const firstDates = ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"];
   const secondDates = ["2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-10"];
   const firstBlock = firstDates.map((date) => getDailyPracticePlan(date).type);
@@ -23,7 +23,7 @@ test("P1·P3·P5·P6: 문학을 제외한 다섯 유형은 5일마다 모두 나
   const expectedTypes = ["authentic", "concept-learning", "error-correction", "sentence-making", "sentence-revision"];
   assert.deepEqual([...firstBlock].sort(), expectedTypes);
   assert.deepEqual([...secondBlock].sort(), expectedTypes);
-  assert.notDeepEqual(firstBlock, secondBlock);
+  assert.deepEqual(firstBlock, secondBlock);
   assert.deepEqual(firstBlock, firstDates.map((date) => getDailyPracticePlan(date).type));
 
   const conceptIds = Array.from({ length: 40 }, (_, index) => getDailyPracticePlan(addCalendarDays("2026-10-01", index)))
@@ -34,6 +34,9 @@ test("P1·P3·P5·P6: 문학을 제외한 다섯 유형은 5일마다 모두 나
 
   const monthPlans = Array.from({ length: 30 }, (_, index) => getDailyPracticePlan(addCalendarDays("2026-10-01", index)));
   assert.ok(monthPlans.every((plan) => String(plan.type) !== "literature"));
+  for (const type of expectedTypes) {
+    assert.equal(monthPlans.filter((plan) => plan.type === type).length, 6);
+  }
   assert.deepEqual(
     monthPlans.filter((plan) => plan.type === "sentence-revision").map((plan) => plan.materialId).sort(),
     sentenceRevisionItems.map((item) => item.id).sort()
@@ -60,6 +63,19 @@ test("P2·P4: 30일 로드맵은 지난 14일·오늘·앞으로 15일을 구분
   assert.equal(getSelectablePracticeDate("2026-09-20", "2026-10-05"), "2026-10-05");
 });
 
+test("P1·P5: 도움으로 마친 학습은 독립 완료 및 보충 완료와 구분한다", () => {
+  const roadmap = buildDailyRoadmap(
+    "2026-10-05",
+    ["2026-10-03", "2026-10-04", "2026-10-05"],
+    ["2026-10-03"],
+    ["2026-10-03", "2026-10-05"]
+  );
+  assert.deepEqual(
+    roadmap.slice(12, 15).map((day) => day.status),
+    ["completed-assisted-late", "completed", "completed-assisted"]
+  );
+});
+
 test("P5: 연속 학습은 오늘 또는 어제부터 끊기지 않은 날짜만 센다", () => {
   assert.equal(calculateDailyStreak(["2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"], "2026-10-05"), 4);
   assert.equal(calculateDailyStreak(["2026-10-02", "2026-10-03", "2026-10-04"], "2026-10-05"), 3);
@@ -75,6 +91,8 @@ test("DATA·PRIVACY: 완료 API는 로그인 사용자와 소유 세션을 확�
   assert.match(route, /\.eq\("user_id", auth\.user\.id\)/);
   assert.match(route, /본인의 학습 세션만 완료 처리할 수 있습니다/);
   assert.match(route, /event_type: "daily_practice_completed"/);
+  assert.match(route, /completionMode/);
+  assert.match(route, /assistedCompletionDates/);
   assert.match(route, /status: "completed"/);
   assert.match(route, /ended_at: completedAt/);
   assert.match(route, /practiceDate < today/);

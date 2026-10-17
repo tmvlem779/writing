@@ -90,7 +90,7 @@ export type ChallengeActivityStatus = {
 
 export type SelfStudyActivityStatus = {
   sequence: number;
-  state: "completed" | "completed-late" | "not-completed";
+  state: "completed" | "completed-late" | "completed-assisted" | "completed-assisted-late" | "not-completed";
   typeLabel: string;
   title: string;
   completedAt: string | null;
@@ -331,14 +331,21 @@ export function buildStudentLearningMonitor(input: StudentMonitorInput): Student
       .filter(([practiceDate, event]) => getKoreanDate(new Date(event.createdAt)) > practiceDate)
       .map(([practiceDate]) => practiceDate)
   );
-  const roadmap = buildDailyRoadmap(getKoreanDate(now), uniqueDailyCompletions.keys(), lateCompletionDates);
+  const assistedCompletionDates = new Set(
+    [...uniqueDailyCompletions.entries()]
+      .filter(([, event]) => metadataString(event.metadata, "completionMode") === "assisted")
+      .map(([practiceDate]) => practiceDate)
+  );
+  const roadmap = buildDailyRoadmap(getKoreanDate(now), uniqueDailyCompletions.keys(), lateCompletionDates, assistedCompletionDates);
   const selfStudyActivities: SelfStudyActivityStatus[] = roadmap.map((day, index) => {
     const event = uniqueDailyCompletions.get(day.date);
     const practiceType = event ? metadataString(event.metadata, "practiceType") : null;
     return {
       sequence: index + 1,
       state: event
-        ? lateCompletionDates.has(day.date) ? "completed-late" as const : "completed" as const
+        ? assistedCompletionDates.has(day.date)
+          ? lateCompletionDates.has(day.date) ? "completed-assisted-late" as const : "completed-assisted" as const
+          : lateCompletionDates.has(day.date) ? "completed-late" as const : "completed" as const
         : "not-completed" as const,
       typeLabel: practiceType ? practiceTypeLabels[practiceType] ?? practiceType : day.typeLabel,
       title: event ? metadataString(event.metadata, "title") ?? day.title : day.title,

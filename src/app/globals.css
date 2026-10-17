@@ -2555,6 +2555,26 @@ textarea, input {
 .teacher-status-intro li i.completed-late { border-color: var(--motion-clay); background: var(--motion-clay); }
 .teacher-self-study-cells button.completed-late { border-color: var(--motion-clay); background: var(--motion-clay); color: #fff; }
 .teacher-activity-detail > header > strong.completed-late { background: #fde6ec; color: #a5415b; }
+.teacher-status-intro li i.completed-assisted { border-color: #b97a45; background: #b97a45; }
+.teacher-self-study-cells button.completed-assisted,
+.teacher-self-study-cells button.completed-assisted-late { border-color: #9a5f31; background: #b97a45; color: #fff; }
+.teacher-activity-detail > header > strong.completed-assisted,
+.teacher-activity-detail > header > strong.completed-assisted-late { background: #f6e8dc; color: #7d4824; }
+
+.assisted-completion-note {
+  margin: 18px 0 0;
+  padding: 14px 16px;
+  border-left: 4px solid #b97a45;
+  background: #f8eee6;
+  color: #6d3f20;
+  font-weight: 700;
+}
+
+.concept-evidence-check {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
 
 @media (max-width: 640px) {
   .wrong-note-summary-row { grid-template-columns: 1fr; }
@@ -3893,6 +3913,22 @@ body {
   border-color: #fff8df;
 }
 .daily-path-step.status-completed-late .daily-path-copy strong { color: #7b5710; }
+
+.daily-path-step.status-completed-assisted .daily-path-node,
+.daily-path-step.status-completed-assisted-late .daily-path-node {
+  background: #b97a45;
+  border-color: #9a5f31;
+  color: #fff;
+}
+
+.daily-path-step.status-completed-assisted .daily-check,
+.daily-path-step.status-completed-assisted-late .daily-check {
+  background: #fff;
+  color: #7d4824;
+}
+
+.daily-path-step.status-completed-assisted .daily-path-copy strong,
+.daily-path-step.status-completed-assisted-late .daily-path-copy strong { color: #7d4824; }
 
 @media (max-width: 1024px) {
   .self-study-heading {

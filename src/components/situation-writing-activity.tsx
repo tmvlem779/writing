@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MondeukLoading } from "@/components/mondeuk-loading";
 import type { AgentResponse } from "@/lib/agent/schema";
 import { scaffoldLabel } from "@/lib/agent/state-machine";
 import { getSituationScene, sentenceBuildingQuestions, situationScenes, type SituationSceneId } from "@/lib/curriculum/situation-writing";
+import type { DailyCompletionMode } from "@/lib/learning/daily-practice";
 
 type Message = { role: "student" | "assistant"; content: string };
 type SupportMode = "submit" | "hint";
@@ -13,12 +14,29 @@ type PreviousStageSentence = { content: string; source: "student" | "example" };
 type SituationWritingActivityProps = {
   initialSceneId?: SituationSceneId;
   dailyMode?: boolean;
-  onDailyComplete?: (sessionId: string) => void | Promise<void>;
+  practiceDate?: string;
+  onDailyComplete?: (sessionId: string, completionMode?: DailyCompletionMode) => void | Promise<void>;
+};
+
+type SavedSentenceMakingProgress = {
+  kind: "sentence-making";
+  sceneId: SituationSceneId;
+  draft: string;
+  response: AgentResponse | null;
+  history: Message[];
+  scaffoldLevel: number;
+  attemptCount: number;
+  questionAttemptCount: number;
+  questionHintCount: number;
+  learningQuestionCount: number;
+  previousStageSentence: PreviousStageSentence | null;
+  usedAssistance: boolean;
 };
 
 export function SituationWritingActivity({
   initialSceneId = situationScenes[0].id,
   dailyMode = false,
+  practiceDate,
   onDailyComplete
 }: SituationWritingActivityProps = {}) {
   const [sceneId, setSceneId] = useState<SituationSceneId>(initialSceneId);
@@ -32,9 +50,56 @@ export function SituationWritingActivity({
   const [questionHintCount, setQuestionHintCount] = useState(0);
   const [learningQuestionCount, setLearningQuestionCount] = useState(0);
   const [previousStageSentence, setPreviousStageSentence] = useState<PreviousStageSentence | null>(null);
+  const [usedAssistance, setUsedAssistance] = useState(false);
   const [pendingAction, setPendingAction] = useState<SupportMode | null>(null);
   const [error, setError] = useState("");
+  const [progressHydrated, setProgressHydrated] = useState(!dailyMode || !practiceDate);
   const scene = getSituationScene(sceneId);
+
+  useEffect(() => {
+    if (!dailyMode || !practiceDate) return;
+    const selectedPracticeDate = practiceDate;
+    let active = true;
+    async function restoreProgress() {
+      try {
+        const query = new URLSearchParams({ practiceDate: selectedPracticeDate, materialId: initialSceneId });
+        const result = await fetch(`/api/daily-practice/state?${query}`, { cache: "no-store" });
+        const body = await result.json() as { state?: SavedSentenceMakingProgress | null; sessionId?: string; error?: string };
+        if (!result.ok) throw new Error(body.error ?? "문장 만들기 진행을 불러오지 못했습니다.");
+        if (!active || body.state?.kind !== "sentence-making") return;
+        const saved = body.state;
+        setSceneId(saved.sceneId);
+        setDraft(saved.draft);
+        setResponse(saved.response);
+        setHistory(saved.history);
+        setScaffoldLevel(saved.scaffoldLevel);
+        setAttemptCount(saved.attemptCount);
+        setQuestionAttemptCount(saved.questionAttemptCount);
+        setQuestionHintCount(saved.questionHintCount);
+        setLearningQuestionCount(saved.learningQuestionCount);
+        setPreviousStageSentence(saved.previousStageSentence);
+        setUsedAssistance(saved.usedAssistance ?? false);
+        setSessionId(saved.learningQuestionCount > 0 ? body.sessionId ?? null : null);
+      } catch (caught) {
+        if (active) setError(caught instanceof Error ? caught.message : "문장 만들기 진행을 불러오지 못했습니다.");
+      } finally {
+        if (active) setProgressHydrated(true);
+      }
+    }
+    void restoreProgress();
+    return () => { active = false; };
+  }, [dailyMode, initialSceneId, practiceDate]);
+
+  async function persistProgress(id: string, state: SavedSentenceMakingProgress) {
+    if (!dailyMode || !practiceDate || id.startsWith("demo-")) return;
+    const result = await fetch("/api/daily-practice/state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: id, practiceDate, materialId: initialSceneId, state })
+    });
+    const body = await result.json();
+    if (!result.ok) throw new Error(body.error ?? "문장 만들기 진행을 저장하지 못했습니다.");
+  }
 
   async function ensureSession() {
     if (sessionId) return sessionId;
@@ -110,11 +175,19 @@ export function SituationWritingActivity({
       const nextLearningQuestionCount = acceptedLearningQuestion
         ? Math.min(sentenceBuildingQuestions.length, learningQuestionCount + 1)
         : learningQuestionCount;
-      const next = acceptedLearningQuestion
-        && !rawNext.activityComplete
-        && nextLearningQuestionCount < sentenceBuildingQuestions.length
-        ? { ...rawNext, question: sentenceBuildingQuestions[nextLearningQuestionCount] }
-        : rawNext;
+      const reachedLastQuestion = acceptedLearningQuestion
+        && nextLearningQuestionCount >= sentenceBuildingQuestions.length;
+      const nextUsedAssistance = usedAssistance
+        || supportMode === "hint"
+        || rawNext.questionResolution === "reveal_and_advance"
+        || rawNext.answerStatus === "incorrect"
+        || rawNext.answerStatus === "partial";
+      const assistedCompletion = reachedLastQuestion && nextUsedAssistance;
+      const next = acceptedLearningQuestion && !reachedLastQuestion
+        ? { ...rawNext, activityComplete: false, question: sentenceBuildingQuestions[nextLearningQuestionCount] }
+        : reachedLastQuestion
+          ? { ...rawNext, activityComplete: true, question: "" }
+          : rawNext;
       const acceptedSentence = rawNext.questionResolution === "reveal_and_advance"
         ? rawNext.resolvedQuestionAnswer.trim()
         : submittedDraft;
@@ -124,23 +197,64 @@ export function SituationWritingActivity({
       setQuestionAttemptCount(nextQuestionAttemptCount);
       setQuestionHintCount(nextQuestionHintCount);
       setLearningQuestionCount(nextLearningQuestionCount);
+      setUsedAssistance(nextUsedAssistance);
       if (acceptedLearningQuestion && acceptedSentence) {
         setPreviousStageSentence({
           content: acceptedSentence,
           source: rawNext.questionResolution === "reveal_and_advance" ? "example" : "student"
         });
       }
-      setHistory((items) => [
-        ...items,
-        { role: "student", content: supportMode === "hint" ? `힌트 요청: ${submittedDraft || "작성 전"}` : submittedDraft },
-        { role: "assistant", content: [next.studentMessage, next.resolvedQuestionAnswer, next.question].filter(Boolean).join(" ") }
-      ]);
+      const nextHistory = [
+        ...history,
+        { role: "student" as const, content: supportMode === "hint" ? `힌트 요청: ${submittedDraft || "작성 전"}` : submittedDraft },
+        { role: "assistant" as const, content: [next.studentMessage, next.resolvedQuestionAnswer, next.question].filter(Boolean).join(" ") }
+      ].slice(-6);
+      setHistory(nextHistory);
+      await persistProgress(id, {
+        kind: "sentence-making",
+        sceneId,
+        draft: next.question !== currentQuestion || next.activityComplete ? "" : draft,
+        response: next,
+        history: nextHistory,
+        scaffoldLevel: next.scaffoldLevel,
+        attemptCount: attemptCount + 1,
+        questionAttemptCount: nextQuestionAttemptCount,
+        questionHintCount: nextQuestionHintCount,
+        learningQuestionCount: nextLearningQuestionCount,
+        previousStageSentence: acceptedLearningQuestion && acceptedSentence
+          ? { content: acceptedSentence, source: rawNext.questionResolution === "reveal_and_advance" ? "example" : "student" }
+          : previousStageSentence,
+        usedAssistance: nextUsedAssistance
+      });
       if (next.question !== currentQuestion || next.activityComplete) setDraft("");
-      if (supportMode === "submit" && next.activityComplete) await onDailyComplete?.(id);
+      if (next.activityComplete) await onDailyComplete?.(id, assistedCompletion ? "assisted" : "independent");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "문제가 생겼습니다.");
     } finally {
       setPendingAction(null);
+    }
+  }
+
+  async function saveCurrentDraft() {
+    if (!dailyMode || !practiceDate || !progressHydrated) return;
+    try {
+      const id = await ensureSession();
+      await persistProgress(id, {
+        kind: "sentence-making",
+        sceneId,
+        draft,
+        response,
+        history: history.slice(-6),
+        scaffoldLevel,
+        attemptCount,
+        questionAttemptCount,
+        questionHintCount,
+        learningQuestionCount,
+        previousStageSentence,
+        usedAssistance
+      });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "문장 만들기 진행을 저장하지 못했습니다.");
     }
   }
 
@@ -156,6 +270,7 @@ export function SituationWritingActivity({
     setQuestionHintCount(0);
     setLearningQuestionCount(0);
     setPreviousStageSentence(null);
+    setUsedAssistance(false);
     setError("");
   }
 
@@ -231,6 +346,7 @@ export function SituationWritingActivity({
               id="situation-sentence"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
+              onBlur={() => { void saveCurrentDraft(); }}
               placeholder={previousStageSentence ? "위 문장에 현재 단계의 조건을 더해 다시 써 보세요." : response ? "새 질문에 대한 문장이나 설명을 적어 보세요." : "주어진 상황을 바탕으로 먼저 한 문장을 만들어 보세요."}
               maxLength={1000}
             />

@@ -3,6 +3,7 @@ import { errorCorrectionItems, sentenceRevisionItems, type ErrorCorrectionItemId
 import type { SituationSceneId } from "@/lib/curriculum/situation-writing";
 
 export type DailyPracticeType = "authentic" | "sentence-making" | "concept-learning" | "error-correction" | "sentence-revision";
+export type DailyCompletionMode = "independent" | "assisted";
 export type DailyPracticeMaterialId = RealLifeMaterialKind | SituationSceneId | ErrorCorrectionItemId | string;
 
 export type DailyPracticePlan = {
@@ -18,7 +19,7 @@ export type DailyPracticePlan = {
 export type DailyRoadmapDay = DailyPracticePlan & {
   dayLabel: string;
   dateLabel: string;
-  status: "completed" | "completed-late" | "today" | "missed" | "locked";
+  status: "completed" | "completed-late" | "completed-assisted" | "completed-assisted-late" | "today" | "missed" | "locked";
 };
 
 const DAILY_EPOCH = "2026-10-01";
@@ -35,7 +36,10 @@ const authenticItems = [
 const sentenceItems = [
   { id: "rainy-gate", title: "비 오는 등굣길 문장 만들기", description: "상황에 제시된 두 사실을 관계가 드러나는 한 문장으로 만들어요." },
   { id: "library-help", title: "도서관에서 문장 만들기", description: "상황에 맞는 높임 표현을 사용해 문장을 만들어요." },
-  { id: "group-presentation", title: "모둠 발표 문장 만들기", description: "여러 행동을 알맞은 의미 관계로 연결해요." }
+  { id: "group-presentation", title: "모둠 발표 문장 만들기", description: "여러 행동을 알맞은 의미 관계로 연결해요." },
+  { id: "science-experiment", title: "과학 실험 문장 만들기", description: "실험 준비 행동을 시간과 원인 관계가 드러나게 연결해요." },
+  { id: "lunch-campaign", title: "급식실 캠페인 문장 만들기", description: "실천 조건과 결과가 드러나는 문장을 만들어요." },
+  { id: "school-broadcast", title: "학교 방송 문장 만들기", description: "방송 상황에 맞는 시간·높임 표현으로 문장을 확장해요." }
 ] satisfies Array<{ id: SituationSceneId; title: string; description: string }>;
 
 const conceptItems = [
@@ -49,7 +53,8 @@ const conceptItems = [
   { id: "quotation-context", title: "인용 표현을 맥락에 맞게 바꾸기", description: "말한 사람과 시점에 맞게 인칭과 시간 표현을 바꿔요." }
 ] as const;
 
-const practiceTypes = ["sentence-revision", "authentic", "sentence-making", "concept-learning", "error-correction"] as const;
+// 이 고정 주기는 어느 날짜에서 시작한 30일 구간에서도 다섯 유형이 정확히 여섯 번씩 나오게 한다.
+const practiceTypes = ["sentence-revision", "authentic", "sentence-making", "error-correction", "concept-learning"] as const;
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -60,17 +65,6 @@ function parseCalendarDate(date: string) {
 
 function positiveModulo(value: number, divisor: number) {
   return ((value % divisor) + divisor) % divisor;
-}
-
-function shuffledPracticeTypes(blockIndex: number): DailyPracticeType[] {
-  const shuffled = [...practiceTypes];
-  let state = (Math.imul(blockIndex, 2654435761) ^ 0x85ebca6b) >>> 0;
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    const target = state % (index + 1);
-    [shuffled[index], shuffled[target]] = [shuffled[target], shuffled[index]];
-  }
-  return shuffled;
 }
 
 export function getKoreanDate(date = new Date()) {
@@ -98,7 +92,7 @@ export function getDailyPracticePlan(date: string): DailyPracticePlan {
   const dayIndex = calendarDayDistance(DAILY_EPOCH, date);
   const blockIndex = Math.floor(dayIndex / practiceTypes.length);
   const typeIndex = positiveModulo(dayIndex, practiceTypes.length);
-  const type = shuffledPracticeTypes(blockIndex)[typeIndex];
+  const type = practiceTypes[typeIndex];
 
   if (type === "authentic") {
     const item = authenticItems[positiveModulo(blockIndex, authenticItems.length)];
@@ -153,17 +147,21 @@ export function buildDailyRoadmap(
   today: string,
   completedDates: Iterable<string>,
   lateCompletedDates: Iterable<string> = [],
+  assistedCompletedDates: Iterable<string> = [],
   daysBefore = 14,
   daysAfter = 15
 ): DailyRoadmapDay[] {
   const completed = new Set(completedDates);
   const completedLate = new Set(lateCompletedDates);
+  const completedAssisted = new Set(assistedCompletedDates);
   return Array.from({ length: daysBefore + daysAfter + 1 }, (_, index) => {
     const offset = index - daysBefore;
     const date = addCalendarDays(today, offset);
     const labels = formatRoadmapDate(date);
     const status = completed.has(date)
-      ? completedLate.has(date) ? "completed-late" : "completed"
+      ? completedAssisted.has(date)
+        ? completedLate.has(date) ? "completed-assisted-late" : "completed-assisted"
+        : completedLate.has(date) ? "completed-late" : "completed"
       : offset === 0
         ? "today"
         : offset < 0

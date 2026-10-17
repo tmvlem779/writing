@@ -9,11 +9,13 @@ import { SituationWritingActivity } from "@/components/situation-writing-activit
 import type { RealLifeMaterialKind } from "@/lib/curriculum/real-life-materials";
 import type { SituationSceneId } from "@/lib/curriculum/situation-writing";
 import { getDailyPracticePlan, getKoreanDate, getRecentSevenDays, getSelectablePracticeDate } from "@/lib/learning/daily-practice";
+import type { DailyCompletionMode } from "@/lib/learning/daily-practice";
 
 type ProgressResponse = {
   today: string;
   completionDates: string[];
   lateCompletionDates: string[];
+  assistedCompletionDates: string[];
   streak: number;
   error?: string;
 };
@@ -69,7 +71,7 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
     return () => { active = false; };
   }, [requestedDate]);
 
-  async function completePractice(sessionId: string) {
+  async function completePractice(sessionId: string, completionMode: DailyCompletionMode = "independent") {
     if (practiceCompleted || completingRef.current) return;
     completingRef.current = true;
     setProgressError("");
@@ -77,7 +79,7 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
       const response = await fetch("/api/daily-practice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, practiceDate })
+        body: JSON.stringify({ sessionId, practiceDate, completionMode })
       });
       const body = await response.json() as ProgressResponse;
       if (!response.ok) throw new Error(body.error ?? "학습 완료 기록을 저장하지 못했습니다.");
@@ -114,6 +116,7 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
             initialSceneId={practicePlan.materialId as SituationSceneId}
             key={practicePlan.date}
             onDailyComplete={completePractice}
+            practiceDate={practiceDate}
           />
         ) : practicePlan.type === "error-correction" || practicePlan.type === "sentence-revision" ? (
           <ErrorCorrectionActivity
@@ -121,6 +124,7 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
             itemId={practicePlan.materialId}
             key={practicePlan.date}
             onDailyComplete={completePractice}
+            practiceDate={practiceDate}
           />
         ) : (
           <RealLifeChapter

@@ -12,6 +12,23 @@ export type DiagnosticQuestion = {
   explanation: string;
 };
 
+export type DiagnosticEvidenceCheck = {
+  prompt: string;
+  options: Array<{ id: string; label: string }>;
+  answer: string;
+};
+
+const diagnosticEvidenceChecks: Record<string, DiagnosticEvidenceCheck> = {
+  "subject-predicate": { prompt: "주어와 서술어를 찾을 때 가장 먼저 물어볼 질문은 무엇인가요?", options: [{ id: "a", label: "누가 무엇을 하는가?" }, { id: "b", label: "단어가 몇 개인가?" }], answer: "a" },
+  "clause-count": { prompt: "홑문장과 겹문장을 가르는 핵심 단서는 무엇인가요?", options: [{ id: "a", label: "문장의 길이" }, { id: "b", label: "주어·서술어 관계의 수" }], answer: "b" },
+  "connected-meaning": { prompt: "‘-어서’ 앞의 일이 뒤의 일에 하는 역할은 무엇인가요?", options: [{ id: "a", label: "원인이 된다" }, { id: "b", label: "서로 선택하게 한다" }], answer: "a" },
+  "embedded-role": { prompt: "‘친구가 추천한’ 바로 뒤에서 꾸밈을 받는 말은 무엇인가요?", options: [{ id: "a", label: "책" }, { id: "b", label: "읽었다" }], answer: "a" },
+  "honorific-time": { prompt: "‘-었-’이 알려 주는 것은 무엇인가요?", options: [{ id: "a", label: "높이는 대상" }, { id: "b", label: "지난 시간" }], answer: "b" },
+  "voice-causative": { prompt: "이 문장에서 실제로 책을 읽는 사람은 누구인가요?", options: [{ id: "a", label: "교사" }, { id: "b", label: "학생" }], answer: "b" },
+  "negation-meaning": { prompt: "정전 때문에 못 한 것은 의지와 상황 중 어느 쪽인가요?", options: [{ id: "a", label: "상황" }, { id: "b", label: "의지" }], answer: "a" },
+  "quotation-context": { prompt: "어제 말한 ‘내일’을 오늘 옮기면 어느 말이 알맞나요?", options: [{ id: "a", label: "오늘" }, { id: "b", label: "다음 날" }], answer: "a" }
+};
+
 export const grammarDiagnosticQuestions: DiagnosticQuestion[] = [
   {
     id: "subject-predicate",
@@ -145,6 +162,10 @@ export const grammarDiagnosticQuestions: DiagnosticQuestion[] = [
 
 export function getDiagnosticQuestion(id: string) {
   return grammarDiagnosticQuestions.find((question) => question.id === id);
+}
+
+export function getDiagnosticEvidenceCheck(id: string) {
+  return diagnosticEvidenceChecks[id] ?? diagnosticEvidenceChecks["subject-predicate"];
 }
 
 export function scoreDiagnosticAnswers(answers: Record<string, string>) {
