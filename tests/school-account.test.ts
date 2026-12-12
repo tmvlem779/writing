@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { isValidLoginId, normalizeLoginId, toSchoolAccountEmail } from "../src/lib/auth/school-account.ts";
+import { hasSupabaseAuthCookie } from "../src/lib/supabase/auth-cookie.ts";
 
 test("AUTH: 학교 아이디는 소문자로 정규화하고 실제 이메일을 수집하지 않는다", () => {
   assert.equal(normalizeLoginId("  Tmvlem779 "), "tmvlem779");
@@ -17,6 +18,19 @@ test("AUTH: 로그인 화면은 아이디를 내부 인증 주소로 변환한�
   assert.match(login, /toSchoolAccountEmail/);
   assert.doesNotMatch(login, /type="email"/);
   assert.doesNotMatch(login, /resetPasswordForEmail/);
+});
+
+test("AUTH: 익명 로그인 화면은 원격 세션 확인 없이 열고 인증 쿠키는 갱신한다", () => {
+  assert.equal(hasSupabaseAuthCookie([]), false);
+  assert.equal(hasSupabaseAuthCookie(["theme", "next-locale"]), false);
+  assert.equal(hasSupabaseAuthCookie(["sb-cdhrarrwkmgwdkdzgocp-auth-token"]), true);
+  assert.equal(hasSupabaseAuthCookie(["sb-cdhrarrwkmgwdkdzgocp-auth-token.0"]), true);
+  assert.equal(hasSupabaseAuthCookie(["prefix-sb-cdhrarrwkmgwdkdzgocp-auth-token"]), false);
+
+  const proxy = fs.readFileSync("src/lib/supabase/proxy.ts", "utf8");
+  assert.match(proxy, /hasSupabaseAuthCookie/);
+  assert.ok(proxy.indexOf("hasSupabaseAuthCookie") < proxy.indexOf("createServerClient\(url, key"));
+  assert.match(proxy, /await supabase\.auth\.getClaims\(\)/);
 });
 
 test("AUTH: 교사는 이메일 초대 대신 아이디와 초기 비밀번호로 학생 계정을 만든다", () => {
