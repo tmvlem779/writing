@@ -8,9 +8,11 @@ export const primaryActivityAnswersSchema = z.record(
 export function rememberPrimaryActivityAnswer(
   answers: Readonly<Record<string, string>>,
   activityId: string,
-  submission: string
+  submission: string,
+  questionIndex: number,
+  accepted: boolean
 ) {
   const primaryAnswer = submission.trim();
-  if (!primaryAnswer || answers[activityId]?.trim()) return answers;
+  if (questionIndex !== 0 || !accepted || !primaryAnswer || answers[activityId] === primaryAnswer) return answers;
   return { ...answers, [activityId]: primaryAnswer };
 }

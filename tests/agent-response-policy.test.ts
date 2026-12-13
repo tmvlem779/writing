@@ -3,6 +3,52 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { applyTutorResponsePolicy } from "../src/lib/agent/response-policy.ts";
 import type { AgentResponse, TurnRequest } from "../src/lib/agent/schema.ts";
+import { grammarSixLessonCourse } from "../src/lib/curriculum/five-lesson-course.ts";
+import { buildPracticeCoreQuestions, getPracticeModelAnswer } from "../src/lib/curriculum/practice-question-plan.ts";
+
+test("P1·P3: 주격 조사만 묻는 핵심 질문의 검토된 예시는 ‘이’를 보여 준다", () => {
+  const activity = grammarSixLessonCourse[0].practiceActivities[0];
+  const question = buildPracticeCoreQuestions(activity)[1];
+  const modelAnswer = getPracticeModelAnswer(activity, 1);
+  assert.match(question, /주격 조사 한 글자/);
+  const turn = request({
+    message: `[학습 질문 진행] 1/3\n[교사용 기준 답 · 학생에게 먼저 공개하지 않음] ${modelAnswer}\n[학생 답]\n모르겠어요.`,
+    currentQuestion: question,
+    questionAttemptCount: 1,
+    questionHintCount: 1
+  });
+  const result = applyTutorResponsePolicy(turn, response({ answerStatus: "not_answered", resolvedQuestionAnswer: "‘가’입니다." }));
+  assert.equal(result.questionResolution, "reveal_and_advance");
+  assert.equal(result.resolvedQuestionAnswer, "‘학생들이’의 주격 조사는 ‘이’입니다.");
+});
+
+test("P1·P3: 첫 핵심 질문은 세 번째 미해결 시도에 검토된 기준 답을 보여 준다", () => {
+  const firstQuestion = request({
+    message: "[학습 질문 진행] 0/3\n[교사용 기준 답 · 학생에게 먼저 공개하지 않음] 주어는 학생들이, 서술어는 찬다입니다.\n[학생 답]\n운동장에서",
+    questionAttemptCount: 1,
+    questionHintCount: 1
+  });
+  const incorrect = response({ answerStatus: "incorrect", resolvedQuestionAnswer: "주어는 운동장에서입니다." });
+  assert.equal(applyTutorResponsePolicy({ ...firstQuestion, questionHintCount: 0 }, incorrect).resolvedQuestionAnswer, "");
+  const resolved = applyTutorResponsePolicy(firstQuestion, incorrect);
+  assert.equal(resolved.questionResolution, "reveal_and_advance");
+  assert.equal(resolved.resolvedQuestionAnswer, "주어는 학생들이, 서술어는 찬다입니다.");
+  assert.equal(resolved.activityComplete, false);
+});
+
+test("P1: 같은 질문에서 힌트와 실패를 한 번씩 거친 뒤 정확히 답하면 정상적으로 진행한다", () => {
+  const result = applyTutorResponsePolicy(
+    request({
+      activity: "create",
+      message: "[학습 질문 진행] 1/3\n[활동 완료 기준] 문법 근거를 확인했다.\n[학생 답]\n운동장에서",
+      questionHintCount: 1,
+      questionAttemptCount: 1
+    }),
+    response({ answerStatus: "met", resolvedQuestionAnswer: "예시 문장", questionResolution: "advance" })
+  );
+  assert.equal(result.questionResolution, "advance");
+  assert.equal(result.resolvedQuestionAnswer, "");
+});
 
 function request(overrides: Partial<TurnRequest> = {}): TurnRequest {
   return {

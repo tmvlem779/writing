@@ -1,5 +1,6 @@
 import type { AgentResponse, TurnRequest } from "./schema.ts";
 import { nextScaffoldLevel, scaffoldLabel } from "./state-machine.ts";
+import { hasReachedQuestionSupportLimit } from "./response-policy.ts";
 
 const activityQuestions = {
   diagnose: "답을 찾을 때 살핀 조사나 형태 하나로 설명해 보세요.",
@@ -34,9 +35,7 @@ export function buildFallbackResponse(request: TurnRequest): AgentResponse {
     attemptCount: request.attemptCount,
     askedForHelp: asksForHelp
   });
-  const shouldRevealQuestion = request.supportMode === "hint"
-    ? request.questionHintCount >= 2
-    : request.questionAttemptCount >= 2;
+  const shouldRevealQuestion = hasReachedQuestionSupportLimit(request);
 
   const lead = [
     "좋아요. 먼저 문장 안에서 눈에 보이는 단서를 찾아봅시다.",

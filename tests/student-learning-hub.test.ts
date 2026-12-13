@@ -212,7 +212,7 @@ test("P1·P2·P3: 틀린 문장 고치기는 오류 표시, 수정, 이유 설�
   assert.match(errorCorrectionActivity, /고친 이유/);
   assert.match(errorCorrectionActivity, /activity: "error"/);
   assert.match(errorCorrectionActivity, /onDailyComplete\?\.\(id, nextMode\)/);
-  assert.match(errorCorrectionActivity, /acceptedCorrections\.includes/);
+  assert.match(errorCorrectionActivity, /checkErrorCorrectionRevision\(item, correction, reason\)/);
   assert.match(errorCorrectionActivity, /nextAttempts >= 3/);
   assert.match(errorCorrectionActivity, /persistProgress/);
 });
@@ -396,7 +396,8 @@ test("P1·P3·DATA: 실생활 자료는 세 단계를 순서대로 열고 핵심
   assert.match(dailyPracticeStateApi, /stateSchema/);
   assert.match(realLifeChapter, /assistedModes/);
   assert.match(dailyPracticeStateApi, /assistedModes/);
-  assert.match(realLifeChapter, /정답을 확인해 이 단계는 마쳤지만 학습 완료로 기록하지 않았어요/);
+  assert.match(realLifeChapter, /sequentialDailyPractice && completedModes\.includes\(mode\)/);
+  assert.match(realLifeChapter, /도움을 받아 마쳤어요/);
   assert.match(styles, /\.practice-mode\.assisted/);
   assert.doesNotMatch(realLifeChapter, /objectiveQuestionKey:[\s\S]{0,100}: ""/);
 });

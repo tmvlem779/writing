@@ -42,6 +42,7 @@ export function WrongNoteReviewList({ notes }: { notes: WrongNoteView[] }) {
   const [locallyResolved, setLocallyResolved] = useState<string[]>([]);
 
   function openReview(noteId: string) {
+    if (pending) return;
     if (activeNoteId === noteId) {
       setActiveNoteId(null);
       return;
@@ -122,6 +123,7 @@ export function WrongNoteReviewList({ notes }: { notes: WrongNoteView[] }) {
                 <button
                   aria-expanded={open}
                   className="secondary-button wrong-note-review-button"
+                  disabled={pending}
                   onClick={() => openReview(note.id)}
                   type="button"
                 >

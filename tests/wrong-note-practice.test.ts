@@ -33,7 +33,7 @@ test("P1·P3: 기존 오답과 같은 유형 두 문항을 모두 해결해야 �
   assert.equal(checkWrongNotePracticeAnswers(practice, [[source.options[1].id]]), false);
 });
 
-test("PRIVACY: 브라우저에 보내는 오답 연습 문항에는 정답 식별자가 없다", () => {
+test("P5: 브라우저에 보내는 오답 연습 문항에는 채점 전 정답과 해설이 없다", () => {
   const source = grammarDiagnosticQuestions[1];
   const practice = buildWrongNotePractice({
     id: "note-2",
@@ -47,7 +47,7 @@ test("PRIVACY: 브라우저에 보내는 오답 연습 문항에는 정답 식�
 
   assert.ok(practice);
   const publicPractice = toPublicWrongNotePractice(practice);
-  assert.doesNotMatch(JSON.stringify(publicPractice), /correctOptionIds/);
+  assert.doesNotMatch(JSON.stringify(publicPractice), /correctOptionIds|"hint"|"explanation"/);
 });
 
 test("P1·P4: 틀린 문장 고치기 오답도 표시 활동과 유사 문항 두 개로 재구성한다", () => {

@@ -13,7 +13,7 @@ import {
   type CourseTrackId
 } from "@/lib/curriculum/five-lesson-course";
 import { rememberPrimaryActivityAnswer } from "@/lib/learning/primary-activity-answer";
-import { buildPracticeCoreQuestions } from "@/lib/curriculum/practice-question-plan";
+import { buildPracticeCoreQuestions, getPracticeModelAnswer } from "@/lib/curriculum/practice-question-plan";
 
 type Message = { role: "student" | "assistant"; content: string };
 type SupportMode = "submit" | "hint";
@@ -72,6 +72,7 @@ export function PracticeChapter({
   const [questionAttemptCount, setQuestionAttemptCount] = useState(0);
   const [questionHintCount, setQuestionHintCount] = useState(0);
   const [learningQuestionCount, setLearningQuestionCount] = useState(0);
+  const [usedAssistance, setUsedAssistance] = useState(false);
   const [completedActivityIds, setCompletedActivityIds] = useState<string[]>(() => (
     initialCompletedActivityIds.filter((id) => activities.some((item) => item.id === id))
   ));
@@ -101,7 +102,6 @@ export function PracticeChapter({
   }
 
   async function persistPrimaryAnswers(id: string, answers: Record<string, string>) {
-    onPrimaryAnswersChange?.(answers);
     const result = await fetch("/api/challenge-answers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -110,6 +110,7 @@ export function PracticeChapter({
     });
     const body = await result.json();
     if (!result.ok) throw new Error(body.error ?? "앞 활동의 문장을 저장하지 못했습니다.");
+    onPrimaryAnswersChange?.(answers);
   }
 
   async function sendTurn(supportMode: SupportMode) {
@@ -123,13 +124,16 @@ export function PracticeChapter({
         ? `[앞 활동에서 만든 문장 · ${sourceActivity.label}]\n${sourceAnswer || "현재 화면에 남아 있지 않습니다. 학생이 분석할 문장을 현재 답에 다시 적어야 합니다."}`
         : "";
       const currentCoreQuestion = coreQuestionPlan[Math.min(learningQuestionCount, coreQuestionPlan.length - 1)];
+      const modelAnswer = getPracticeModelAnswer(selected, learningQuestionCount);
       const studentMessage = [
         `[수업안] ${track.optionLabel} · ${track.title}`,
         `[수업 차시] ${lessonNumber}차시 · ${lesson.title}`,
         `[핵심 질문] ${lesson.keyQuestion}`,
         `[현재 과제] ${currentCoreQuestion}`,
         answerReference,
-        selected.modelAnswer ? `[교사용 기준 답 · 학생에게 먼저 공개하지 않음] ${selected.modelAnswer}` : "",
+        modelAnswer
+          ? `[교사용 기준 답 · 학생에게 먼저 공개하지 않음] ${modelAnswer}`
+          : "",
         `[학습 질문 진행] ${learningQuestionCount}/${coreQuestionPlan.length}`,
         `[현재 핵심 질문] ${currentCoreQuestion}`,
         `[세 가지 핵심 질문]\n${coreQuestionPlan.map((question, index) => `${index + 1}. ${question}`).join("\n")}`,
@@ -151,6 +155,7 @@ export function PracticeChapter({
           currentQuestion: response?.question || currentCoreQuestion,
           questionAttemptCount,
           questionHintCount,
+          usedAssistance,
           history: history.slice(-4)
         })
       });
@@ -170,19 +175,25 @@ export function PracticeChapter({
           ? { ...rawNext, activityComplete: true, question: "" }
           : rawNext;
       if (supportMode === "submit" && submittedDraft) {
-        const nextAnswers = rememberPrimaryActivityAnswer(primaryActivityAnswers, selected.id, submittedDraft);
+        const nextAnswers = rememberPrimaryActivityAnswer(
+          primaryActivityAnswers, selected.id, submittedDraft, learningQuestionCount,
+          rawNext.answerStatus === "met" && acceptedLearningQuestion && rawNext.questionResolution !== "reveal_and_advance"
+        );
         if (nextAnswers !== primaryActivityAnswers) {
-          setPrimaryActivityAnswers(nextAnswers);
           await persistPrimaryAnswers(id, nextAnswers);
+          setPrimaryActivityAnswers(nextAnswers);
         }
       }
       setResponse(next);
+      setUsedAssistance(usedAssistance || (!rawNext.safety.blocked && (
+        supportMode === "hint" || rawNext.answerStatus !== "met" || rawNext.questionResolution === "reveal_and_advance"
+      )));
       setDemo((current) => current || Boolean(next.demo));
       setScaffoldLevel(next.scaffoldLevel);
       setLearningQuestionCount(nextLearningQuestionCount);
       if (next.questionResolution === "continue") {
-        if (supportMode === "hint") setQuestionHintCount((count) => count + 1);
-        if (supportMode === "submit" && (next.answerStatus === "incorrect" || next.answerStatus === "partial")) {
+        if (supportMode === "hint" && !next.safety.blocked) setQuestionHintCount((count) => count + 1);
+        if (supportMode === "submit" && !next.safety.blocked && next.answerStatus !== "met") {
           setQuestionAttemptCount((count) => count + 1);
         }
       } else {
@@ -210,6 +221,7 @@ export function PracticeChapter({
   }
 
   function changeActivity(nextId: string) {
+    if (pendingAction) return;
     setActivityId(nextId);
     setResponse(null);
     setSessionId(null);
@@ -217,6 +229,7 @@ export function PracticeChapter({
     setQuestionAttemptCount(0);
     setQuestionHintCount(0);
     setLearningQuestionCount(0);
+    setUsedAssistance(false);
     setScaffoldLevel(0);
     setDraft("");
     onProgressChange?.(completedActivityIds, nextId);
@@ -233,6 +246,7 @@ export function PracticeChapter({
           <button
             aria-current={activityId === item.id ? "step" : undefined}
             className={`${activityId === item.id ? "activity-button active" : "activity-button"}${completedActivityIds.includes(item.id) ? " completed" : ""}`}
+            disabled={pendingAction !== null}
             key={item.id}
             onClick={() => changeActivity(item.id)}
             type="button"
@@ -279,20 +293,20 @@ export function PracticeChapter({
             {response.activityComplete && response.questionResolution === "reveal_and_advance" ? (
               <div className="activity-resolution-card">
                 <span>이 질문의 정답 확인 · 도움으로 완료</span>
-                <strong>{response.resolvedQuestionAnswer}</strong>
+                <strong>{response.resolvedQuestionAnswer || response.studentMessage}</strong>
                 <p>세 가지 핵심 질문을 모두 살펴봤어요. 독립 숙달과는 구분해 기록됩니다.</p>
               </div>
             ) : response.activityComplete ? (
               <div className="activity-completion-card">
-                <span>활동 완료</span>
-                <strong>이번 과제에서 확인할 내용을 모두 익혔어요.</strong>
+                <span>{usedAssistance ? "도움으로 완료" : "활동 완료"}</span>
+                <strong>{usedAssistance ? "도움을 받아 세 가지 핵심 질문을 모두 살펴봤어요." : "이번 과제에서 확인할 내용을 모두 익혔어요."}</strong>
               </div>
             ) : (
               <>
                 {response.questionResolution === "reveal_and_advance" ? (
                   <div className="activity-resolution-card">
                     <span>이 질문의 정답 확인</span>
-                    <strong>{response.resolvedQuestionAnswer}</strong>
+                    <strong>{response.resolvedQuestionAnswer || response.studentMessage}</strong>
                     <p>이 질문의 횟수는 초기화하고 다음 학습 질문으로 이어갈게요.</p>
                   </div>
                 ) : <p>{response.studentMessage}</p>}

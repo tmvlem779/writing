@@ -64,7 +64,8 @@ function AiCoach({
       {response.questionResolution === "reveal_and_advance" ? (
         <div className="activity-resolution-card">
           <span>이 질문의 정답 확인</span>
-          <strong>{response.resolvedQuestionAnswer}</strong>
+          <strong>{response.resolvedQuestionAnswer || response.studentMessage}</strong>
+          {!response.activityComplete && <p>{response.question}</p>}
           <p>{response.activityComplete ? "세 가지 핵심 질문을 모두 살펴봤어요." : "이 질문은 여기서 마치고 다음 질문으로 이어갈게요."}</p>
         </div>
       ) : response.activityComplete ? (
@@ -202,7 +203,7 @@ export function RealLifeChapter({
         setAttemptCount(saved.attemptCount);
         setQuestionAttemptCount(restartRewrite ? 0 : saved.questionAttemptCount);
         setQuestionHintCount(restartRewrite ? 0 : saved.questionHintCount);
-        setSessionId(saved.learningQuestionCount > 0 ? body.sessionId ?? null : null);
+        setSessionId(body.sessionId ?? null);
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : "학습 진행을 불러오지 못했습니다.");
       } finally {
@@ -329,6 +330,7 @@ export function RealLifeChapter({
           currentQuestion,
           questionAttemptCount,
           questionHintCount,
+          usedAssistance: assistedModes.length > 0,
           ...(sequentialDailyPractice
             ? { objectiveQuestionKey: `${material.id}:${mode}:${Math.min(learningQuestionCount, 2)}` }
             : {}),
@@ -354,10 +356,10 @@ export function RealLifeChapter({
       const continuesSameQuestion = !selectionTurn
         && rawNext.questionResolution === "continue"
         && (sequentialDailyPractice || rawNext.question === currentQuestion);
-      const nextQuestionAttemptCount = continuesSameQuestion && supportMode === "submit" && (rawNext.answerStatus === "incorrect" || rawNext.answerStatus === "partial")
+      const nextQuestionAttemptCount = continuesSameQuestion && supportMode === "submit" && !rawNext.safety.blocked && rawNext.answerStatus !== "met"
         ? Math.min(20, questionAttemptCount + 1)
         : continuesSameQuestion ? questionAttemptCount : 0;
-      const nextQuestionHintCount = continuesSameQuestion && supportMode === "hint"
+      const nextQuestionHintCount = continuesSameQuestion && supportMode === "hint" && !rawNext.safety.blocked
         ? Math.min(20, questionHintCount + 1)
         : continuesSameQuestion ? questionHintCount : 0;
       const acceptedLearningQuestion = sequentialDailyPractice
@@ -382,12 +384,11 @@ export function RealLifeChapter({
         ? [...new Set([...completedModes, mode])]
         : completedModes;
       const turnUsedAssistance = sequentialDailyPractice
-        && !selectionTurn
+        && !selectionTurn && !rawNext.safety.blocked
         && (
           supportMode === "hint"
           || rawNext.questionResolution === "reveal_and_advance"
-          || rawNext.answerStatus === "incorrect"
-          || rawNext.answerStatus === "partial"
+          || rawNext.answerStatus !== "met"
         );
       const nextAssistedModes = turnUsedAssistance
         ? [...new Set([...assistedModes, mode])]
@@ -594,7 +595,7 @@ export function RealLifeChapter({
   }
 
   function changeMode(nextMode: RealLifePracticeMode) {
-    if (!isModeUnlocked(nextMode) || nextMode === mode) return;
+    if (pending || !isModeUnlocked(nextMode) || nextMode === mode) return;
     setMode(nextMode);
     setLearningQuestionCount(0);
     setDraft("");
@@ -868,18 +869,18 @@ export function RealLifeChapter({
               {realLifePracticeModes.map((item) => {
                 const unlocked = isModeUnlocked(item.id);
                 const complete = completedModes.includes(item.id);
-                const assisted = assistedModes.includes(item.id);
+                const assisted = complete && assistedModes.includes(item.id);
                 return (
                   <button
-                    aria-label={`${item.label} ${assisted ? "정답 확인 후 마침" : complete ? "완료" : unlocked ? "학습 가능" : "앞 활동 완료 후 열림"}`}
+                    aria-label={`${item.label} ${assisted ? "도움으로 완료" : complete ? "완료" : unlocked ? "학습 가능" : "앞 활동 완료 후 열림"}`}
                     aria-pressed={mode === item.id}
                     className={`practice-mode${mode === item.id ? " active" : ""}${complete ? " complete" : ""}${assisted ? " assisted" : ""}${!unlocked ? " locked" : ""}`}
-                    disabled={!progressHydrated || !unlocked}
+                    disabled={!progressHydrated || !unlocked || pending}
                     key={item.id}
                     onClick={() => changeMode(item.id)}
                     type="button"
                   >
-                    <strong>{item.label}{assisted ? " · 답 확인" : complete ? " ✓" : !unlocked ? " · 잠김" : ""}</strong>
+                    <strong>{item.label}{assisted ? " · 도움 완료" : complete ? " ✓" : !unlocked ? " · 잠김" : ""}</strong>
                     <small>{unlocked ? item.description : "앞 활동을 마치면 열려요."}</small>
                   </button>
                 );
@@ -899,23 +900,12 @@ export function RealLifeChapter({
               <p className="real-life-question-progress">핵심 질문 <strong>{Math.min(learningQuestionCount + 1, 3)}</strong>/3 · 보조 질문은 횟수에 포함하지 않아요.</p>
             )}
 
-            {sequentialDailyPractice && response?.activityComplete && mode !== "rewrite" && (
+            {sequentialDailyPractice && completedModes.includes(mode) && (
               <div className="real-life-mode-complete">
-                <span>{selectedMode.label} 활동을 마쳤어요.</span>
-                <button className="primary-button" onClick={() => changeMode(realLifeModeOrder[realLifeModeOrder.indexOf(mode) + 1])} type="button">
+                <span>{selectedMode.label} 활동을 {assistedModes.includes(mode) ? "도움을 받아 마쳤어요." : "마쳤어요."}</span>
+                {mode !== "rewrite" && <button className="primary-button" onClick={() => changeMode(realLifeModeOrder[realLifeModeOrder.indexOf(mode) + 1])} type="button">
                   다음: {realLifePracticeModes[realLifeModeOrder.indexOf(mode) + 1]?.label}
-                </button>
-              </div>
-            )}
-
-            {sequentialDailyPractice && assistedModes.includes(mode) && (
-              <div className="real-life-mode-complete assisted">
-                <span>정답을 확인해 이 단계는 마쳤지만 학습 완료로 기록하지 않았어요.</span>
-                {mode !== "rewrite" && (
-                  <button className="primary-button" onClick={() => changeMode(realLifeModeOrder[realLifeModeOrder.indexOf(mode) + 1])} type="button">
-                    다음: {realLifePracticeModes[realLifeModeOrder.indexOf(mode) + 1]?.label}
-                  </button>
-                )}
+                </button>}
               </div>
             )}
 

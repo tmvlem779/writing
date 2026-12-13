@@ -79,7 +79,7 @@ export function SituationWritingActivity({
         setLearningQuestionCount(saved.learningQuestionCount);
         setPreviousStageSentence(saved.previousStageSentence);
         setUsedAssistance(saved.usedAssistance ?? false);
-        setSessionId(saved.learningQuestionCount > 0 ? body.sessionId ?? null : null);
+        setSessionId(body.sessionId ?? null);
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : "문장 만들기 진행을 불러오지 못했습니다.");
       } finally {
@@ -155,6 +155,7 @@ export function SituationWritingActivity({
           currentQuestion,
           questionAttemptCount,
           questionHintCount,
+          usedAssistance,
           history: history.slice(-6)
         })
       });
@@ -163,11 +164,11 @@ export function SituationWritingActivity({
       const rawNext = body as AgentResponse;
       const continuesSameQuestion = rawNext.questionResolution === "continue";
       const nextQuestionAttemptCount = continuesSameQuestion
-        && supportMode === "submit"
+        && supportMode === "submit" && !rawNext.safety.blocked
         && (rawNext.answerStatus === "incorrect" || rawNext.answerStatus === "partial" || rawNext.answerStatus === "not_answered")
         ? Math.min(20, questionAttemptCount + 1)
         : continuesSameQuestion ? questionAttemptCount : 0;
-      const nextQuestionHintCount = continuesSameQuestion && supportMode === "hint"
+      const nextQuestionHintCount = continuesSameQuestion && supportMode === "hint" && !rawNext.safety.blocked
         ? Math.min(20, questionHintCount + 1)
         : continuesSameQuestion ? questionHintCount : 0;
       const acceptedLearningQuestion = rawNext.questionResolution === "reveal_and_advance"
@@ -178,10 +179,9 @@ export function SituationWritingActivity({
       const reachedLastQuestion = acceptedLearningQuestion
         && nextLearningQuestionCount >= sentenceBuildingQuestions.length;
       const nextUsedAssistance = usedAssistance
-        || supportMode === "hint"
-        || rawNext.questionResolution === "reveal_and_advance"
-        || rawNext.answerStatus === "incorrect"
-        || rawNext.answerStatus === "partial";
+        || (!rawNext.safety.blocked && (
+          supportMode === "hint" || rawNext.answerStatus !== "met" || rawNext.questionResolution === "reveal_and_advance"
+        ));
       const assistedCompletion = reachedLastQuestion && nextUsedAssistance;
       const next = acceptedLearningQuestion && !reachedLastQuestion
         ? { ...rawNext, activityComplete: false, question: sentenceBuildingQuestions[nextLearningQuestionCount] }
@@ -322,13 +322,14 @@ export function SituationWritingActivity({
             {response.questionResolution === "reveal_and_advance" ? (
               <div className="activity-resolution-card">
                 <span>이 단계의 답 확인</span>
-                <strong>{response.resolvedQuestionAnswer}</strong>
+                <strong>{response.resolvedQuestionAnswer || response.studentMessage}</strong>
+                {!response.activityComplete && <p>{response.question}</p>}
                 <p>{response.activityComplete ? "네 단계 활동을 여기서 마칠게요." : "이 단계는 여기서 마치고 다음 문장 확장 단계로 넘어갈게요."}</p>
               </div>
             ) : response.activityComplete ? (
               <div className="activity-completion-card">
-                <span>활동 완료</span>
-                <strong>조건을 하나씩 더해 긴 문장을 만들고 최종 점검까지 마쳤어요.</strong>
+                <span>{usedAssistance ? "도움으로 완료" : "활동 완료"}</span>
+                <strong>{usedAssistance ? "도움을 받아 네 단계의 문장 확장을 마쳤어요." : "조건을 하나씩 더해 긴 문장을 만들고 최종 점검까지 마쳤어요."}</strong>
               </div>
             ) : (
               <>

@@ -10,10 +10,11 @@ export type LearningEvidence = {
 export function deriveLearningEvidence(
   activity: Activity,
   response: AgentResponse,
-  supportMode: TurnRequest["supportMode"] = "submit"
+  supportMode: TurnRequest["supportMode"] = "submit",
+  usedAssistance = false
 ): LearningEvidence {
   const hasMasteryEvidence = response.masteryEvidence.length > 0;
-  const independentSuccess = hasMasteryEvidence && response.scaffoldLevel === 0 && supportMode === "submit";
+  const independentSuccess = hasMasteryEvidence && response.scaffoldLevel === 0 && supportMode === "submit" && !usedAssistance;
 
   return {
     conceptCode: activity,

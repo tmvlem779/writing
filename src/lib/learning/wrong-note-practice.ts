@@ -26,7 +26,7 @@ export type WrongNotePracticeQuestion = {
   multiple: boolean;
 };
 
-export type PublicWrongNotePracticeQuestion = Omit<WrongNotePracticeQuestion, "correctOptionIds">;
+export type PublicWrongNotePracticeQuestion = Omit<WrongNotePracticeQuestion, "correctOptionIds" | "hint" | "explanation">;
 
 export type WrongNotePractice = {
   noteId: string;
@@ -44,11 +44,18 @@ type PracticeKind =
   | "causative-passive"
   | "quotation"
   | "sentence-length"
+  | "subject-predicate-agreement"
   | "context";
 
 type VariantSeed = Omit<WrongNotePracticeQuestion, "id" | "label">;
 
 const variantBank: Record<PracticeKind, [VariantSeed, VariantSeed]> = {
+  "subject-predicate-agreement": [
+    errorVariant("내가 기쁜 점을 친구가 먼저 도착했다는 것이다.", ["내가 기쁜 점을", "친구가 먼저 도착했다는 것이다."], 0,
+      "‘것이다’와 호응하는 주어가 될 부분을 찾아보세요.", "‘내가 기쁜 점은’으로 고치면 앞의 주제와 뒤의 설명이 호응합니다."),
+    errorVariant("참가 인원을 어제보다 줄어들었다.", ["참가 인원을", "어제보다", "줄어들었다."], 0,
+      "무엇이 줄어들었는지 물어보고 그 말에 붙은 조사를 살펴보세요.", "‘참가 인원이 줄어들었다’처럼 줄어드는 대상이 주어가 됩니다.")
+  ],
   "sentence-core": [
     {
       prompt: "‘고양이가 창가에서 잔다.’의 주어와 서술어를 바르게 짝지은 것은 무엇인가요?",
@@ -383,6 +390,18 @@ const errorVariantBank: Record<string, [VariantSeed, VariantSeed]> = {
   "quotation-ending": [
     errorVariant("민수는 곧 출발할 거야라고 말했다.", ["민수는", "곧", "출발할", "거야라고", "말했다."], 3, "간접 인용에서 ‘것이라고’가 어떻게 줄어드는지 떠올려 보세요.", "간접 인용에서는 ‘거라고’라고 표현합니다."),
     errorVariant("지수는 시험이 어렵대라고 말했다.", ["지수는", "시험이", "어렵대라고", "말했다."], 2, "전달 표현과 인용 조사가 겹쳤는지 살펴보세요.", "‘어렵다고 말했다’처럼 간접 인용 어미를 한 번만 씁니다.")
+  ],
+  "connection-parallel": [
+    errorVariant("수아는 한편으로는 실험을 준비하면서, 다른 한편으로는 결과를 정리했지만 하루를 보냈다.", ["수아는", "한편으로는 실험을 준비하면서,", "다른 한편으로는 결과를 정리했지만", "하루를 보냈다."], 2,
+      "두 일을 나란히 한 상황에서 대조를 나타내는 어미를 찾아보세요.", "‘정리하면서’로 바꾸면 두 일을 나란히 했음이 드러납니다."),
+    errorVariant("한 사람은 글을 읽고, 다른 사람은 요약했으므로 두 사람은 각자의 일을 했다.", ["한 사람은 글을 읽고,", "다른 사람은 요약했으므로", "두 사람은 각자의 일을 했다."], 1,
+      "두 역할을 나란히 보여 주는 데 어울리지 않는 연결 어미를 골라 보세요.", "‘다른 사람은 요약했다’로 마치면 두 역할을 나란히 보여 줄 수 있습니다.")
+  ],
+  "connection-cause": [
+    errorVariant("길이 얼었지만 통학 버스가 늦었다.", ["길이 얼었지만", "통학 버스가 늦었다."], 0,
+      "길이 언 일이 버스 지연의 까닭이라고 생각해 보세요.", "‘길이 얼어서’라고 쓰면 앞일이 뒤의 일이 일어난 까닭이 됩니다."),
+    errorVariant("정전이 되었지만 컴퓨터가 꺼졌다.", ["정전이 되었지만", "컴퓨터가 꺼졌다."], 0,
+      "뒤의 일이 왜 일어났는지 먼저 생각해 보세요.", "‘정전이 되어서’로 연결하면 컴퓨터가 꺼진 이유가 드러납니다.")
   ]
 };
 
@@ -403,6 +422,7 @@ const conceptCatalog = [...sentenceStructureLessons, ...grammarElementLessons].f
 
 function classifyPractice(prompt: string, problemId: string): PracticeKind {
   const value = `${problemId} ${prompt}`;
+  if (/subject-predicate-(?:memory|interval)|주어.*서술어.*호응/.test(value)) return "subject-predicate-agreement";
   if (/length|문장 길이|긴 문장|나누|반복/.test(value)) return "sentence-length";
   if (/인용|따옴표|말했다|quotation/.test(value)) return "quotation";
   if (/부정|못했다|않았다|negation/.test(value)) return "negation";
@@ -489,8 +509,6 @@ export function toPublicWrongNotePractice(practice: WrongNotePractice) {
       label: question.label,
       prompt: question.prompt,
       options: question.options,
-      hint: question.hint,
-      explanation: question.explanation,
       multiple: question.multiple
     })) as [
       PublicWrongNotePracticeQuestion,

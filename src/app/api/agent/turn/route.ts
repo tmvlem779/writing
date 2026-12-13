@@ -121,7 +121,7 @@ export async function POST(request: Request) {
     );
     const outputSafety = await moderateText(
       moderationClient,
-      `${result.response.studentMessage}\n${result.response.question}`
+      [result.response.studentMessage, result.response.question, result.response.resolvedQuestionAnswer].filter(Boolean).join("\n")
     );
     if (outputSafety.flagged) {
       return NextResponse.json({ error: "안전 검사를 통과하지 못해 응답을 표시하지 않았습니다." }, { status: 422 });
@@ -129,7 +129,10 @@ export async function POST(request: Request) {
 
     const cost = estimateTurnCostUsd(result.usage.input, result.usage.output, result.model);
     if (admin && auth.user) {
-      const evidence = deriveLearningEvidence(parsed.data.activity, result.response, parsed.data.supportMode);
+      const evidence = deriveLearningEvidence(
+        parsed.data.activity, result.response, parsed.data.supportMode,
+        parsed.data.usedAssistance || parsed.data.questionAttemptCount > 0 || parsed.data.questionHintCount > 0
+      );
       const { error: recordError } = await admin.rpc("record_learning_turn", {
         target_user_id: auth.user.id,
         target_session_id: parsed.data.sessionId,

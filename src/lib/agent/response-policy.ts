@@ -160,14 +160,25 @@ function submittedStudentText(message: string) {
 }
 
 function isCompleteKoreanSentence(value: string) {
-  const compact = value.replace(/\s+/g, "").replace(/[.!?]+$/g, "");
+  const compact = value.replace(/\s+/g, "").replace(/[.!?…'’"”]+$/g, "");
   if (compact.length < 4) return false;
   return /(?:다|요|니다|니까|자|라|렴|구나|네)$/.test(compact);
 }
 
+export function hasReachedQuestionSupportLimit(request: Pick<TurnRequest, "questionAttemptCount" | "questionHintCount">) {
+  return request.questionAttemptCount + request.questionHintCount >= 2;
+}
+
 export function applyTutorResponsePolicy(request: TurnRequest, response: AgentResponse): AgentResponse {
+  const boundedProgress = boundedQuestionProgress(request.message);
+  // Only the writing steps require a complete sentence. Challenge follow-ups
+  // explicitly ask for short evidence such as a clause or a quoted expression.
+  const requiresWholeSentence = request.message.includes("[학생이 만든 문장]")
+    || !boundedProgress
+    || boundedProgress.completed === 0;
   const invalidCreatedSentence = request.activity === "create"
     && request.supportMode === "submit"
+    && requiresWholeSentence
     && !isCompleteKoreanSentence(submittedStudentText(request.message));
   const evaluatedResponse = invalidCreatedSentence
     ? {
@@ -180,7 +191,6 @@ export function applyTutorResponsePolicy(request: TurnRequest, response: AgentRe
       }
     : response;
   const completionEnabled = request.message.includes("[활동 완료 기준]");
-  const boundedProgress = boundedQuestionProgress(request.message);
   const acceptedBoundedAnswer = boundedProgress
     && evaluatedResponse.answerStatus === "met";
   const boundedQuestionsComplete = !boundedProgress
@@ -210,24 +220,30 @@ export function applyTutorResponsePolicy(request: TurnRequest, response: AgentRe
     };
   }
 
-  const shouldRevealAfterHints = request.supportMode === "hint" && request.questionHintCount >= 2;
-  const shouldRevealAfterAnswers = request.supportMode === "submit"
-    && request.questionAttemptCount >= 2
+  const reachedSupportLimit = hasReachedQuestionSupportLimit(request);
+  const shouldRevealAfterHints = request.supportMode === "hint" && reachedSupportLimit;
+  const shouldRevealAfterAnswers = request.supportMode === "submit" && reachedSupportLimit
     && (
       evaluatedResponse.answerStatus === "incorrect"
       || evaluatedResponse.answerStatus === "not_answered"
       || Boolean(boundedProgress && evaluatedResponse.answerStatus === "partial")
     );
   if (shouldRevealAfterHints || shouldRevealAfterAnswers) {
-    const resolvedQuestionAnswer = evaluatedResponse.resolvedQuestionAnswer.trim();
+    const curriculumContext = request.message.split(/^\[학생 답\][ \t]*$/m, 1)[0];
+    const modelAnswer = boundedProgress
+      ? /^\[교사용 기준 답 · 학생에게 먼저 공개하지 않음\][ \t]+([^\r\n]+)/m.exec(curriculumContext)?.[1]?.trim()
+      : undefined;
+    const resolvedQuestionAnswer = modelAnswer?.slice(0, 360) || evaluatedResponse.resolvedQuestionAnswer.trim();
     const completesBoundedActivity = Boolean(boundedProgress && boundedProgress.completed + 1 >= boundedProgress.total);
     const nextQuestion = completesBoundedActivity ? "" : nextLearningQuestion(request, evaluatedResponse.question);
     return {
       ...evaluatedResponse,
       mode: "model",
-      studentMessage: completesBoundedActivity
-        ? "이 질문은 정답을 확인하고 이번 활동을 마칠게요."
-        : "이 질문은 정답을 확인하고 다음 질문으로 넘어갈게요.",
+      studentMessage: resolvedQuestionAnswer
+        ? completesBoundedActivity
+          ? "이 질문은 정답을 확인하고 이번 활동을 마칠게요."
+          : "이 질문은 정답을 확인하고 다음 질문으로 넘어갈게요."
+        : "이 질문의 예시 답을 불러오지 못했어요. 이 질문은 도움을 받은 시도로 남겨요.",
       questionResolution: "reveal_and_advance",
       resolvedQuestionAnswer,
       question: nextQuestion && needsSimplifying(nextQuestion)

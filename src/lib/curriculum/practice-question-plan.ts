@@ -23,5 +23,19 @@ const explanationQuestions: Record<CoursePracticeActivity["activity"], string> =
 };
 
 export function buildPracticeCoreQuestions(activity: CoursePracticeActivity): [string, string, string] {
+  if (activity.id === "grammar-components") {
+    return [
+      activity.prompt,
+      "‘학생들이’에 붙은 주격 조사 한 글자를 적어 보세요.",
+      "‘학생들이’와 ‘찬다’가 어떻게 짝을 이루는지 설명해 보세요."
+    ];
+  }
   return [activity.prompt, evidenceQuestions[activity.activity], explanationQuestions[activity.activity]];
+}
+
+export function getPracticeModelAnswer(activity: CoursePracticeActivity, questionIndex: number) {
+  if (activity.id === "grammar-components" && questionIndex === 1) {
+    return "‘학생들이’의 주격 조사는 ‘이’입니다.";
+  }
+  return questionIndex === 0 && !activity.usesAnswerFrom ? activity.modelAnswer : undefined;
 }

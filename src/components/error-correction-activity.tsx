@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { MondeukLoading } from "@/components/mondeuk-loading";
-import { getErrorCorrectionItem } from "@/lib/curriculum/error-correction";
+import { checkErrorCorrectionRevision, getErrorCorrectionItem } from "@/lib/curriculum/error-correction";
 import type { DailyCompletionMode } from "@/lib/learning/daily-practice";
 import { recordWrongAnswer } from "@/lib/learning/wrong-answer-client";
 
@@ -28,10 +28,6 @@ type SavedCorrectionProgress = {
   completionMode: DailyCompletionMode | null;
 };
 
-function normalizeSentence(value: string) {
-  return value.normalize("NFKC").replace(/[“”‘’'".,!?]/g, "").replace(/\s+/g, "").toLowerCase();
-}
-
 function sameIndexes(selected: number[], expected: number[]) {
   return selected.length === expected.length
     && [...selected].sort((a, b) => a - b).every((value, index) => value === [...expected].sort((a, b) => a - b)[index]);
@@ -55,7 +51,6 @@ export function ErrorCorrectionActivity({ itemId, activityKind = "error-correcti
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [progressHydrated, setProgressHydrated] = useState(!practiceDate);
   const [error, setError] = useState("");
-  const acceptedCorrections = useMemo(() => item.acceptedCorrections.map(normalizeSentence), [item.acceptedCorrections]);
 
   useEffect(() => {
     if (!practiceDate) return;
@@ -151,9 +146,7 @@ export function ErrorCorrectionActivity({ itemId, activityKind = "error-correcti
     setError("");
     try {
       const id = await ensureSession();
-      const normalizedReason = reason.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
-      const correctionAccepted = acceptedCorrections.includes(normalizeSentence(correction));
-      const reasonAccepted = item.reasonKeywords.some((keyword) => normalizedReason.includes(normalizeSentence(keyword)));
+      const { correctionAccepted, reasonAccepted } = checkErrorCorrectionRevision(item, correction, reason);
       if (!correctionAccepted || !reasonAccepted) {
         const nextAttempts = correctionAttempts + 1;
         const reveal = nextAttempts >= 3;

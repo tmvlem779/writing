@@ -141,7 +141,7 @@ export const sentenceRevisionItems: ErrorCorrectionItem[] = [
     tokens: ["사람이 붐비는 시간에는", "버스 배차 간격을 늘어나야 한다."],
     incorrectTokenIndexes: [1],
     acceptedCorrections: ["사람이 붐비는 시간에는 버스 배차 간격이 늘어나야 한다."],
-    reasonKeywords: ["주어", "서술어", "호응", "이", "늘어나"],
+    reasonKeywords: ["주어", "주격", "서술어", "호응", "늘어나는 대상"],
     selectionHint: "‘무엇이 늘어나다’라고 물었을 때 답이 되는 부분의 조사를 살펴보세요.",
     correctionHint: "‘늘어나다’의 주어가 되도록 ‘배차 간격’ 뒤의 조사를 바꾸어 보세요.",
     reasonHint: "‘배차 간격’이 문장에서 어떤 성분이 되었는지 설명해 보세요.",
@@ -225,4 +225,17 @@ export const allErrorCorrectionItems = [...errorCorrectionItems, ...sentenceRevi
 
 export function getErrorCorrectionItem(id: string) {
   return allErrorCorrectionItems.find((item) => item.id === id) ?? errorCorrectionItems[0];
+}
+
+function normalizeSentence(value: string) {
+  return value.normalize("NFKC").replace(/[“”‘’'".,!?]/g, "").replace(/\s+/g, "").toLowerCase();
+}
+
+export function checkErrorCorrectionRevision(item: ErrorCorrectionItem, correction: string, reason: string) {
+  const normalizedCorrection = normalizeSentence(correction);
+  const normalizedReason = normalizeSentence(reason);
+  return {
+    correctionAccepted: item.acceptedCorrections.some((answer) => normalizeSentence(answer) === normalizedCorrection),
+    reasonAccepted: item.reasonKeywords.some((keyword) => normalizedReason.includes(normalizeSentence(keyword)))
+  };
 }

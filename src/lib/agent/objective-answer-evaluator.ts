@@ -96,7 +96,25 @@ export function hasObjectiveAnswerEvidence(key: string, answer: string) {
 
 export function applyObjectiveAnswerEvidence(request: TurnRequest, response: AgentResponse): AgentResponse {
   if (request.supportMode !== "submit" || !request.objectiveQuestionKey) return response;
-  if (!hasObjectiveAnswerEvidence(request.objectiveQuestionKey, studentAnswer(request.message))) return response;
+  const answer = normalize(studentAnswer(request.message));
+  const original = /^\[고쳐 쓸 문장\][ \t]+([^\r\n]+)/m.exec(request.message)?.[1];
+  if (request.objectiveQuestionKey.endsWith(":rewrite:1") && original && answer === normalize(original)) {
+    return {
+      ...response,
+      answerStatus: "incorrect",
+      questionResolution: "continue",
+      studentMessage: "원문에서 어색한 표현을 찾고 그 부분을 직접 바꿔 보세요.",
+      question: request.currentQuestion,
+      activityComplete: false,
+      masteryEvidence: []
+    };
+  }
+  const rule = rules[request.objectiveQuestionKey];
+  // A keyword can be quoted, negated, or used in an unrelated explanation.
+  // Only complete matches for short extraction tasks can override the tutor.
+  const exactExtraction = /:(?:structure|effect):[01]$/.test(request.objectiveQuestionKey)
+    || request.objectiveQuestionKey.endsWith(":rewrite:0");
+  if (!exactExtraction || !rule?.any?.some((value) => answer === normalize(value))) return response;
   return {
     ...response,
     answerStatus: "met",

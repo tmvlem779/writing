@@ -21,6 +21,7 @@ export const turnRequestSchema = z.object({
   currentQuestion: z.string().max(500).default(""),
   questionAttemptCount: z.number().int().min(0).max(20).default(0),
   questionHintCount: z.number().int().min(0).max(20).default(0),
+  usedAssistance: z.boolean().optional(),
   objectiveQuestionKey: z.string().regex(/^[a-z0-9-]+:(structure|effect|rewrite):[0-2]$/).max(120).optional(),
   history: z
     .array(

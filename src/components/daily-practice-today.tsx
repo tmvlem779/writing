@@ -40,7 +40,8 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
   const [streak, setStreak] = useState(0);
   const [loading, setLoading] = useState(true);
   const [progressError, setProgressError] = useState("");
-  const [showCelebration, setShowCelebration] = useState(false);
+  const [celebratedMode, setCelebratedMode] = useState<DailyCompletionMode | null>(null);
+  const [completionToRetry, setCompletionToRetry] = useState<{ sessionId: string; mode: DailyCompletionMode } | null>(null);
   const completingRef = useRef(false);
 
   const practicePlan = useMemo(() => getDailyPracticePlan(practiceDate), [practiceDate]);
@@ -86,8 +87,10 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
       setToday(body.today);
       setCompletionDates(body.completionDates);
       setStreak(body.streak);
-      setShowCelebration(isToday);
+      setCompletionToRetry(null);
+      if (isToday) setCelebratedMode(completionMode);
     } catch (error) {
+      setCompletionToRetry({ sessionId, mode: completionMode });
       setProgressError(error instanceof Error ? error.message : "학습 완료 기록을 저장하지 못했습니다.");
     } finally {
       completingRef.current = false;
@@ -103,7 +106,10 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
           <div><span>{isToday ? "오늘의 학습" : "지난 학습 다시 보기"} · {practicePlan.typeLabel}</span><h1>{practicePlan.title}</h1><p>{practicePlan.description}</p></div>
           <strong className={practiceCompleted ? "complete" : isToday ? "active" : "review"}>{isToday ? todayCompleted ? "오늘 완료 ✓" : "오늘의 한 걸음" : practiceCompleted ? "보충 학습 완료 ✓" : "연속 학습 기록 제외"}</strong>
         </header>
-        {progressError && <div className="error-panel daily-progress-error" role="alert">{progressError}</div>}
+        {progressError && <div className="error-panel daily-progress-error" role="alert">
+          {progressError}
+          {completionToRetry && <button type="button" className="secondary-button" onClick={() => void completePractice(completionToRetry.sessionId, completionToRetry.mode)}>완료 기록 다시 저장</button>}
+        </div>}
         {practicePlan.type === "concept-learning" ? (
           <ConceptLearningActivity
             key={practicePlan.date}
@@ -141,14 +147,14 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
         )}
       </main>
 
-      {showCelebration && (
+      {celebratedMode && (
         <div className="streak-celebration-backdrop">
           <section aria-labelledby="streak-celebration-title" aria-modal="true" className="streak-celebration" role="dialog">
             <StreakFlame />
             <span>오늘의 문법 루틴 완료!</span>
             <strong>{streak}</strong>
             <h2 id="streak-celebration-title">일 연속 학습</h2>
-            <p>오늘도 내 힘으로 문장을 살펴보고 설명했어요.</p>
+            <p>{celebratedMode === "assisted" ? "단서와 설명을 활용해 오늘의 활동을 마쳤어요." : "오늘도 내 힘으로 문장을 살펴보고 설명했어요."}</p>
             <div className="streak-week" aria-label="최근 7일 학습 현황">
               {recentDays.map((day) => (
                 <div className={day.completed ? "completed" : day.today ? "today" : ""} key={day.date}>
@@ -157,7 +163,7 @@ export function DailyPracticeToday({ requestedDate }: DailyPracticeTodayProps) {
                 </div>
               ))}
             </div>
-            <button autoFocus className="streak-continue" onClick={() => setShowCelebration(false)} type="button">계속하기</button>
+            <button autoFocus className="streak-continue" onClick={() => setCelebratedMode(null)} type="button">계속하기</button>
           </section>
         </div>
       )}
